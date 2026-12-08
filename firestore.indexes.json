@@ -7,6 +7,30 @@
 				{ "fieldPath": "code", "order": "ASCENDING" },
 				{ "fieldPath": "status", "order": "ASCENDING" }
 			]
+		},
+		{
+			"collectionGroup": "library",
+			"queryScope": "COLLECTION",
+			"fields": [
+				{ "fieldPath": "mediaType", "order": "ASCENDING" },
+				{ "fieldPath": "lastLikedAt", "order": "DESCENDING" }
+			]
+		},
+		{
+			"collectionGroup": "watched",
+			"queryScope": "COLLECTION",
+			"fields": [
+				{ "fieldPath": "mediaType", "order": "ASCENDING" },
+				{ "fieldPath": "watchedAt", "order": "DESCENDING" }
+			]
+		},
+		{
+			"collectionGroup": "matches",
+			"queryScope": "COLLECTION",
+			"fields": [
+				{ "fieldPath": "watched", "order": "ASCENDING" },
+				{ "fieldPath": "matchedAt", "order": "DESCENDING" }
+			]
 		}
 	],
 	"fieldOverrides": []

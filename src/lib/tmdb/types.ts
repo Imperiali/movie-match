@@ -13,6 +13,7 @@ export interface TmdbTitle {
 	vote_count: number;
 	genre_ids: number[];
 	popularity: number;
+	original_language?: string;
 }
 
 export interface TmdbPage<T> {

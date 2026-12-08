@@ -115,3 +115,124 @@ void test('room settings are host-only while members can update operational fiel
 		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
 	}
 });
+
+const EMULATOR_BASE = 'http://127.0.0.1:8180';
+const PROJECT = 'movie-match-web';
+
+/**
+ * Escreve um documento no emulador ignorando as rules (Bearer owner).
+ * Usado para semear estado que as rules só permitem com conta Google
+ * (follows) ou para montar cenários de leitura de outros usuários.
+ */
+/**
+ * @param {string} path
+ * @param {Record<string, unknown>} fields
+ */
+async function seedDoc(path, fields) {
+	const response = await fetch(
+		`${EMULATOR_BASE}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`,
+		{
+			method: 'PATCH',
+			headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+			body: JSON.stringify({ fields })
+		}
+	);
+	assert.ok(response.ok, `seedDoc ${path} falhou: ${response.status}`);
+}
+
+/** Garante o doc de perfil com as settings padrão de um usuário real. */
+async function seedProfile(uid, overrides = {}) {
+	await seedDoc(`users/${uid}`, {
+		displayName: { stringValue: 'Seed' },
+		isAnonymous: { booleanValue: false },
+		settings: {
+			mapValue: {
+				fields: {
+					libraryVisibility: { stringValue: 'private' },
+					shareLikesWithDuos: { booleanValue: true },
+					reviewVisibility: { stringValue: 'mutuals' },
+					...overrides
+				}
+			}
+		}
+	});
+}
+
+void test('library is private by default; mutuals with opt-in can probe single keys', async () => {
+	try {
+		const me = await client();
+		const stranger = await client();
+		const buddy = await client();
+		await seedProfile(me.uid);
+		await seedProfile(buddy.uid);
+		const key = 'movie_603';
+		const entry = doc(me.db, 'users', me.uid, 'library', key);
+		await setDoc(entry, { tmdbId: 603, mediaType: 'movie', title: 'Matrix', superLiked: false });
+		// Dono lê e lista a própria biblioteca.
+		assert.ok((await getDoc(entry)).exists());
+		assert.equal((await getDocs(collection(me.db, 'users', me.uid, 'library'))).size, 1);
+		// Estranho (não mútuo): nem list nem get pontual.
+		await assert.rejects(getDoc(doc(stranger.db, 'users', me.uid, 'library', key)), {
+			code: 'permission-denied'
+		});
+		await assert.rejects(getDocs(collection(stranger.db, 'users', me.uid, 'library')), {
+			code: 'permission-denied'
+		});
+		// Follow mútuo semeado (create exige conta Google — fora do escopo do teste).
+		await seedDoc(`users/${buddy.uid}/following/${me.uid}`, {
+			createdAt: { timestampValue: new Date(0).toISOString() }
+		});
+		await seedDoc(`users/${me.uid}/following/${buddy.uid}`, {
+			createdAt: { timestampValue: new Date(0).toISOString() }
+		});
+		// Mútuo com shareLikesWithDuos (padrão): get pontual ok, list continua negado.
+		assert.ok((await getDoc(doc(buddy.db, 'users', me.uid, 'library', key))).exists());
+		await assert.rejects(getDocs(collection(buddy.db, 'users', me.uid, 'library')), {
+			code: 'permission-denied'
+		});
+		// Mútuo com opt-out do compartilhamento: get pontual também negado.
+		await seedProfile(me.uid, { shareLikesWithDuos: { booleanValue: false } });
+		await assert.rejects(getDoc(doc(buddy.db, 'users', me.uid, 'library', key)), {
+			code: 'permission-denied'
+		});
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});
+
+void test('taste profile is readable by any signed-in user but writable only by owner', async () => {
+	try {
+		const me = await client();
+		const other = await client();
+		const taste = doc(me.db, 'users', me.uid, 'taste', 'movie');
+		await setDoc(taste, { swipes: 10, genreScores: { 28: 3 } });
+		assert.ok((await getDoc(doc(other.db, 'users', me.uid, 'taste', 'movie'))).exists());
+		await assert.rejects(setDoc(doc(other.db, 'users', me.uid, 'taste', 'movie'), { swipes: 1 }), {
+			code: 'permission-denied'
+		});
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});
+
+void test('handles require a google account to claim but can be released by the owner', async () => {
+	try {
+		const me = await client();
+		const handle = `user-${me.uid.slice(0, 8)}`;
+		// Reserva exige conta Google — anônimo é negado.
+		await assert.rejects(setDoc(doc(me.db, 'handles', handle), { uid: me.uid }), {
+			code: 'permission-denied'
+		});
+		// Handle existente pode ser lido por qualquer autenticado…
+		await seedDoc(`handles/${handle}`, { uid: { stringValue: me.uid } });
+		assert.equal((await getDoc(doc(me.db, 'handles', handle))).data().uid, me.uid);
+		// …e liberado apenas pelo dono.
+		const other = await client();
+		await assert.rejects(deleteDoc(doc(other.db, 'handles', handle)), {
+			code: 'permission-denied'
+		});
+		await deleteDoc(doc(me.db, 'handles', handle));
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});

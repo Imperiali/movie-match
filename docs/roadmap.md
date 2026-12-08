@@ -56,13 +56,13 @@
 
 ## Fase 6 — Perfil e gestão de salas ([proposta 01](./propostas/01-perfil-e-salas.md))
 
-- [ ] Doc de perfil `users/{uid}` + @handle (`handles/{handle}`) para contas Google
-- [ ] Biblioteca de curtidas espelhada no `recordSwipe` (`users/{uid}/library`)
-- [ ] "♥ Quero ver" fora de sala (detalhe do título / busca)
-- [ ] Traço de preferência incremental (`users/{uid}/taste/{mediaType}`) + cartão combinado (filmes + séries) no perfil público
-- [ ] Backfill dos swipes antigos para biblioteca e traço
-- [ ] Ordenação do deck por afinidade, opcional por sala (`deckOrder`: personalizado / modo descoberta) + filtros sugeridos na criação
-- [ ] Painel de salas: nome, status, badge de matches novos, fixar/arquivar/sair, renomear/encerrar/remover membro
+- [x] Doc de perfil `users/{uid}` + @handle (`handles/{handle}`) para contas Google
+- [x] Biblioteca de curtidas espelhada no `recordSwipe` (`users/{uid}/library`)
+- [x] "♥ Quero ver" fora de sala (detalhe do título / busca)
+- [x] Traço de preferência incremental (`users/{uid}/taste/{mediaType}`) + cartão combinado (filmes + séries) no perfil público
+- [x] Backfill dos swipes antigos para biblioteca e traço
+- [x] Ordenação do deck por afinidade, opcional por sala (`deckOrder`: personalizado / modo descoberta) + filtros sugeridos na criação
+- [x] Painel de salas: nome, status, badge de matches novos, fixar/arquivar/sair, renomear/encerrar/remover membro
 
 ## Fase 7 — Conexões, duplas e grupos fixos ([proposta 02](./propostas/02-conexoes-e-duplas.md))
 

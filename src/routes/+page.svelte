@@ -1,91 +1,80 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { createRoom, getMyRooms, joinRoomByCode } from '#lib/firebase/rooms';
+	import {
+		getRoomCards,
+		isExpired,
+		joinRoomByCode,
+		reopenAsContinuous,
+		removeMember,
+		setUserRoomFlags,
+		updateRoomSettings,
+		finishRoom,
+		type RoomCard
+	} from '#lib/firebase/rooms';
+	import { leaveRoom } from '#lib/firebase/votes';
 	import { getLocalRooms } from '#lib/localRooms';
 	import { signInWithGoogle, user } from '#lib/firebase/auth';
-	import { genres, streamingProviders } from '#lib/tmdb/client';
-	import type { TmdbGenre, TmdbWatchProvider } from '#lib/tmdb/types';
-	import type { MediaType, RoomMode } from '#lib/types';
-	import FilterPicker from '#lib/components/FilterPicker.svelte';
+	import CreateRoomModal from '#lib/components/CreateRoomModal.svelte';
 	import { onMount } from 'svelte';
 
 	let nickname = $state('');
-	let mediaType = $state<MediaType>('movie');
-	let mode = $state<RoomMode>('single_session');
 	let joinCode = $state('');
 	let busy = $state(false);
 	let error = $state('');
+	let showCreate = $state(false);
 
-	let showFilters = $state(false);
-	let genreList = $state<TmdbGenre[]>([]);
-	let providerList = $state<TmdbWatchProvider[]>([]);
-	let selectedGenres = $state<number[]>([]);
-	let selectedProviders = $state<number[]>([]);
-	let minYear = $state('');
-	let minRating = $state('');
-	interface ListedRoom {
-		roomId: string;
-		code: string;
-		mediaType: string;
-	}
-	let myRooms = $state<ListedRoom[]>([]);
+	let roomCards = $state<RoomCard[]>([]);
+	let roomsLoaded = $state(false);
+	let roomsTab = $state<'active' | 'archived'>('active');
+	let expandedRoom = $state('');
+	let renamingRoom = $state('');
+	let renameValue = $state('');
+
+	// Histórico local aparece imediatamente enquanto o Firestore carrega.
+	let localRooms = $state<{ roomId: string; code: string; mediaType: string }[]>([]);
 
 	onMount(() => {
-		loadCatalogs();
-		// Histórico local aparece imediatamente; Firestore complementa/funde
-		const local = getLocalRooms().map((r) => ({
+		localRooms = getLocalRooms().map((r) => ({
 			roomId: r.roomId,
 			code: r.code,
 			mediaType: r.mediaType
 		}));
-		if (local.length) myRooms = local;
 	});
 
 	$effect(() => {
-		if (!$user) return;
-		void getMyRooms().then((remote) => {
-			const seen = new Set(myRooms.map((r) => r.roomId));
-			for (const r of remote) {
-				if (!seen.has(r.roomId)) {
-					myRooms.push({ roomId: r.roomId, code: r.code, mediaType: r.mediaType });
-				}
-			}
+		if (!$user) {
+			roomCards = [];
+			roomsLoaded = false;
+			return;
+		}
+		void getRoomCards().then((cards) => {
+			roomCards = cards;
+			roomsLoaded = true;
 		});
 	});
 
-	function loadCatalogs() {
-		void genres(mediaType).then((g) => (genreList = g.genres));
-		void streamingProviders(mediaType).then(
-			(p) => (providerList = p.results.slice(0, 24)) // top providers do BR
-		);
-	}
+	const duoCards = $derived(
+		roomCards.filter((c) => (c.userRoom.kind ?? c.room?.kind) === 'duo' && !c.userRoom.archived)
+	);
+	const groupCards = $derived(
+		roomCards
+			.filter((c) =>
+				roomsTab === 'archived'
+					? c.userRoom.archived
+					: !c.userRoom.archived && (c.userRoom.kind ?? c.room?.kind) !== 'duo'
+			)
+			.sort((a, b) => {
+				if (!!a.userRoom.pinned !== !!b.userRoom.pinned) return a.userRoom.pinned ? -1 : 1;
+				return (b.userRoom.joinedAt?.toMillis?.() ?? 0) - (a.userRoom.joinedAt?.toMillis?.() ?? 0);
+			})
+	);
 
-	async function handleCreate() {
-		if (!nickname.trim()) {
-			error = 'Informe um apelido';
-			return;
-		}
-		busy = true;
-		error = '';
-		try {
-			const { roomId } = await createRoom({
-				nickname: nickname.trim(),
-				mediaType,
-				mode,
-				filters: {
-					genres: selectedGenres,
-					providers: selectedProviders.length ? selectedProviders : undefined,
-					minYear: minYear ? Number(minYear) : undefined,
-					minRating: minRating ? Number(minRating) : undefined
-				}
-			});
-			void goto(resolve('/room/[roomId]', { roomId }));
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Erro ao criar sala';
-		} finally {
-			busy = false;
-		}
+	function roomStatus(card: RoomCard): string {
+		if (!card.room) return '';
+		if (card.room.status === 'finished') return 'encerrada';
+		if (isExpired(card.room)) return 'expirada';
+		return '';
 	}
 
 	async function handleJoin() {
@@ -120,6 +109,44 @@
 			busy = false;
 		}
 	}
+
+	async function toggleFlag(card: RoomCard, key: 'pinned' | 'archived') {
+		const value = !card.userRoom[key];
+		card.userRoom[key] = value;
+		await setUserRoomFlags(card.userRoom.roomId, { [key]: value });
+	}
+
+	async function handleLeave(card: RoomCard) {
+		await leaveRoom(card.userRoom.roomId);
+		card.userRoom.archived = true; // sai da lista principal
+		await setUserRoomFlags(card.userRoom.roomId, { archived: true });
+		if (roomsTab === 'active') roomCards = roomCards.filter((c) => c !== card);
+	}
+
+	async function handleFinish(card: RoomCard) {
+		await finishRoom(card.userRoom.roomId);
+		if (card.room) card.room.status = 'finished';
+	}
+
+	async function handleRename(card: RoomCard) {
+		const name = renameValue.trim();
+		renamingRoom = '';
+		if (name === (card.room?.name ?? '')) return;
+		await updateRoomSettings(card.userRoom.roomId, {
+			filters: card.room?.filters ?? { genres: [] },
+			recycleAfterDays: card.room?.recycleAfterDays ?? 30,
+			name
+		});
+		if (card.room) card.room.name = name || undefined;
+	}
+
+	async function handleReopen(card: RoomCard) {
+		const { roomId } = await reopenAsContinuous(
+			card.userRoom.roomId,
+			card.members.find((m) => m.uid === $user?.uid)?.nickname || nickname.trim() || 'Membro'
+		);
+		void goto(resolve('/room/[roomId]', { roomId }));
+	}
 </script>
 
 <svelte:head>
@@ -127,14 +154,45 @@
 </svelte:head>
 
 <main>
-	<h1>Movie Match</h1>
 	<p class="tagline">Decidam juntos o que assistir. Swipe até dar match.</p>
 
-	{#if myRooms.length}
+	{#if roomCards.length || !roomsLoaded}
+		<section class="my-rooms-section">
+			<h2>Minhas salas</h2>
+
+			{#if duoCards.length}
+				<ul class="my-rooms">
+					{#each duoCards as card (card.userRoom.roomId)}
+						{@render roomItem(card)}
+					{/each}
+				</ul>
+				<p class="duo-label">Duplas</p>
+			{/if}
+
+			<nav class="tabs">
+				<button class:active={roomsTab === 'active'} onclick={() => (roomsTab = 'active')}>
+					Ativas
+				</button>
+				<button class:active={roomsTab === 'archived'} onclick={() => (roomsTab = 'archived')}>
+					Arquivadas
+				</button>
+			</nav>
+
+			<ul class="my-rooms">
+				{#each groupCards as card (card.userRoom.roomId)}
+					{@render roomItem(card)}
+				{:else}
+					{#if roomsLoaded}
+						<li class="empty">Nenhuma sala {roomsTab === 'active' ? 'ativa' : 'arquivada'}.</li>
+					{/if}
+				{/each}
+			</ul>
+		</section>
+	{:else if localRooms.length}
 		<section class="my-rooms-section">
 			<h2>Minhas salas</h2>
 			<ul class="my-rooms">
-				{#each myRooms as r (r.roomId)}
+				{#each localRooms as r (r.roomId)}
 					<li>
 						<a href={resolve('/room/[roomId]', { roomId: r.roomId })}>
 							<span class="icon">{r.mediaType === 'movie' ? '🎬' : '📺'}</span>
@@ -153,46 +211,7 @@
 	</label>
 
 	<section>
-		<h2>Criar sala</h2>
-
-		<div class="options">
-			<fieldset>
-				<legend>Conteúdo</legend>
-				<label>
-					<input type="radio" bind:group={mediaType} value="movie" onchange={loadCatalogs} /> Filmes
-				</label>
-				<label>
-					<input type="radio" bind:group={mediaType} value="tv" onchange={loadCatalogs} /> Séries
-				</label>
-			</fieldset>
-
-			<fieldset>
-				<legend>Modo</legend>
-				<label>
-					<input type="radio" bind:group={mode} value="single_session" />
-					Sessão única (expira)
-				</label>
-				<label>
-					<input type="radio" bind:group={mode} value="continuous" />
-					Contínuo (grupo recorrente)
-				</label>
-			</fieldset>
-		</div>
-
-		<details bind:open={showFilters} class="filters">
-			<summary>Filtros (opcional)</summary>
-
-			<FilterPicker
-				{genreList}
-				{providerList}
-				bind:genres={selectedGenres}
-				bind:providers={selectedProviders}
-				bind:minYear
-				bind:minRating
-			/>
-		</details>
-
-		<button onclick={handleCreate} disabled={busy}>Criar sala</button>
+		<button onclick={() => (showCreate = true)}>Criar sala</button>
 	</section>
 
 	<div class="divider">ou</div>
@@ -227,6 +246,100 @@
 	</footer>
 </main>
 
+{#if showCreate}
+	<CreateRoomModal bind:nickname onclose={() => (showCreate = false)} />
+{/if}
+
+{#snippet roomItem(card: RoomCard)}
+	{@const status = roomStatus(card)}
+	{@const isCreator = card.room?.createdBy === $user?.uid}
+	<li class:finished={!!status}>
+		<div class="room-row">
+			{#if card.userRoom.pinned}
+				<span class="pin" title="Fixada">📌</span>
+			{/if}
+			<a class="room-link" href={resolve('/room/[roomId]', { roomId: card.userRoom.roomId })}>
+				<span class="icon">
+					{(card.room?.mediaType ?? card.userRoom.mediaType) === 'movie' ? '🎬' : '📺'}
+				</span>
+				<span class="room-code">
+					{card.room?.name || card.userRoom.code || card.userRoom.roomId.slice(0, 6)}
+					{#if card.room?.name}<small class="code">{card.userRoom.code}</small>{/if}
+				</span>
+				{#if status}
+					<span class="status">{status}</span>
+				{/if}
+				{#if card.newMatches}
+					<span class="badge">{card.newMatches} novo{card.newMatches > 1 ? 's' : ''}</span>
+				{/if}
+				<span class="members">{card.memberCount}👤</span>
+				<span class="arrow">→</span>
+			</a>
+			<button
+				class="actions-toggle"
+				onclick={() =>
+					(expandedRoom = expandedRoom === card.userRoom.roomId ? '' : card.userRoom.roomId)}
+				aria-label="Ações da sala"
+			>
+				⋯
+			</button>
+		</div>
+
+		{#if expandedRoom === card.userRoom.roomId}
+			<div class="room-actions">
+				<button onclick={() => void toggleFlag(card, 'pinned')}>
+					{card.userRoom.pinned ? 'Desafixar' : 'Fixar'}
+				</button>
+				<button onclick={() => void toggleFlag(card, 'archived')}>
+					{card.userRoom.archived ? 'Desarquivar' : 'Arquivar'}
+				</button>
+				<button onclick={() => void handleLeave(card)}>Sair</button>
+				{#if isCreator}
+					<button
+						onclick={() => {
+							renamingRoom = card.userRoom.roomId;
+							renameValue = card.room?.name ?? '';
+						}}
+					>
+						Renomear
+					</button>
+					{#if !status}
+						<button class="danger" onclick={() => void handleFinish(card)}>Encerrar</button>
+					{:else if card.room?.mode === 'single_session'}
+						<button onclick={() => void handleReopen(card)}>Reabrir como contínua</button>
+					{/if}
+				{/if}
+			</div>
+
+			{#if renamingRoom === card.userRoom.roomId}
+				<div class="rename-row">
+					<input bind:value={renameValue} placeholder="Nome da sala" maxlength="40" />
+					<button onclick={() => void handleRename(card)}>OK</button>
+				</div>
+			{/if}
+
+			{#if isCreator && card.members.length > 1}
+				<ul class="member-list">
+					{#each card.members.filter((m) => m.uid !== $user?.uid) as m (m.uid)}
+						<li>
+							{m.nickname}
+							<button
+								class="danger"
+								onclick={() =>
+									void removeMember(card.userRoom.roomId, m.uid).then(() => {
+										card.members = card.members.filter((x) => x.uid !== m.uid);
+									})}
+							>
+								remover
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
+	</li>
+{/snippet}
+
 <style>
 	main {
 		max-width: 28rem;
@@ -234,9 +347,6 @@
 		padding: 2rem 1rem;
 		font-family: system-ui, sans-serif;
 		color: #eee;
-	}
-	h1 {
-		margin-bottom: 0.25rem;
 	}
 	.tagline {
 		color: #aaa;
@@ -265,15 +375,8 @@
 		font-size: 1.1rem;
 		margin-bottom: 0.75rem;
 	}
-	fieldset {
-		border: 1px solid #333;
-		border-radius: 0.5rem;
-		margin-bottom: 0.75rem;
-	}
-	fieldset label {
-		margin-bottom: 0.4rem;
-	}
-	button {
+	main > section > button,
+	footer .google {
 		width: 100%;
 		padding: 0.75rem;
 		border: none;
@@ -311,15 +414,6 @@
 		font-size: 0.85rem;
 		margin-top: 0.5rem;
 	}
-	.filters {
-		margin-bottom: 1rem;
-	}
-	.filters summary {
-		cursor: pointer;
-		color: #aaa;
-		font-size: 0.9rem;
-		margin-bottom: 0.75rem;
-	}
 	.my-rooms-section {
 		background: linear-gradient(135deg, rgba(229, 9, 20, 0.12), transparent 60%);
 		border: 1px solid #3a2023;
@@ -327,37 +421,167 @@
 		padding: 1rem;
 		margin-bottom: 1.5rem;
 	}
+	.tabs {
+		display: flex;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+	.tabs button {
+		flex: 1;
+		padding: 0.35rem;
+		border: 1px solid #333;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: #999;
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+	.tabs button.active {
+		border-color: #e50914;
+		color: #eee;
+	}
+	.duo-label {
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
+		color: #f5b7b1;
+		margin: 0.75rem 0 0.4rem;
+	}
 	.my-rooms {
 		list-style: none;
 		padding: 0;
 		margin: 0;
 	}
-	.my-rooms a {
+	.my-rooms li {
+		margin-bottom: 0.4rem;
+	}
+	.room-row {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.pin {
+		font-size: 0.75rem;
+	}
+	.room-link {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
+		flex: 1;
 		padding: 0.65rem 0.8rem;
-		margin-bottom: 0.4rem;
 		border: 1px solid #333;
 		border-radius: 0.5rem;
 		background: #161616;
 		color: #eee;
 		text-decoration: none;
 		transition: border-color 0.15s;
+		min-width: 0;
 	}
-	.my-rooms a:hover {
+	.my-rooms li.finished .room-link {
+		opacity: 0.55;
+	}
+	.room-link:hover {
 		border-color: #e50914;
 	}
-	.my-rooms .icon {
+	.icon {
 		font-size: 1.1rem;
 	}
-	.my-rooms .room-code {
+	.room-code {
 		font-weight: 700;
-		letter-spacing: 0.12em;
+		letter-spacing: 0.06em;
 		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.my-rooms .arrow {
+	.room-code .code {
+		font-weight: 400;
+		color: #777;
+		font-size: 0.75rem;
+		margin-left: 0.4rem;
+	}
+	.status {
+		font-size: 0.7rem;
+		color: #999;
+		border: 1px solid #444;
+		border-radius: 0.3rem;
+		padding: 0.1rem 0.35rem;
+	}
+	.badge {
+		background: #e50914;
+		color: #fff;
+		font-size: 0.7rem;
+		font-weight: 700;
+		border-radius: 1rem;
+		padding: 0.15rem 0.5rem;
+	}
+	.members {
+		font-size: 0.75rem;
+		color: #888;
+	}
+	.arrow {
 		color: #e50914;
 		font-weight: 700;
+	}
+	.empty {
+		color: #777;
+		font-size: 0.85rem;
+		padding: 0.5rem;
+	}
+	.actions-toggle {
+		border: 1px solid #333;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: #aaa;
+		padding: 0.5rem 0.7rem;
+		cursor: pointer;
+	}
+	.room-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		padding: 0.5rem 0 0.25rem;
+	}
+	.room-actions button,
+	.rename-row button,
+	.member-list button {
+		border: 1px solid #555;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: #ccc;
+		font-size: 0.75rem;
+		padding: 0.3rem 0.6rem;
+		cursor: pointer;
+	}
+	.room-actions .danger,
+	.member-list .danger {
+		border-color: #e50914;
+		color: #e50914;
+	}
+	.rename-row {
+		display: flex;
+		gap: 0.4rem;
+		padding: 0.4rem 0;
+	}
+	.rename-row input {
+		flex: 1;
+		padding: 0.4rem;
+		border: 1px solid #444;
+		border-radius: 0.4rem;
+		background: #1c1c1c;
+		color: #eee;
+	}
+	.member-list {
+		list-style: none;
+		padding: 0.25rem 0;
+		margin: 0;
+		font-size: 0.8rem;
+		color: #aaa;
+	}
+	.member-list li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 0.2rem 0;
 	}
 </style>

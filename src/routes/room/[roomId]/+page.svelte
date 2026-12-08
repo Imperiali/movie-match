@@ -3,7 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { finishRoom, getRoom, isExpired, subscribeRoom } from '#lib/firebase/rooms';
+	import {
+		finishRoom,
+		getRoom,
+		isExpired,
+		subscribeRoom,
+		touchLastSeenMatches
+	} from '#lib/firebase/rooms';
 	import {
 		getMySwipes,
 		leaveRoom,
@@ -15,11 +21,13 @@
 		touchMember,
 		undoSwipe
 	} from '#lib/firebase/votes';
-	import { auth } from '#lib/firebase/app';
+	import { auth, db } from '#lib/firebase/app';
+	import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 	import { goto } from '$app/navigation';
-	import { discover } from '#lib/tmdb/client';
+	import { discover, titleYear } from '#lib/tmdb/client';
+	import { meanAffinity } from '#lib/taste';
 	import type { TmdbTitle } from '#lib/tmdb/types';
-	import type { Member, Room, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
+	import type { Member, Room, RoomMatch, Swipe, SwipeDirection, TasteProfile } from '#lib/types';
 	import SwipeDeck from '#lib/components/SwipeDeck.svelte';
 	import MatchList from '#lib/components/MatchList.svelte';
 	import RoomSettings from '#lib/components/RoomSettings.svelte';
@@ -45,8 +53,12 @@
 	// Incrementa a cada reset da pilha para descartar buscas em andamento com filtros antigos
 	let deckGeneration = 0;
 	const swiped = new SvelteMap<number, { direction: SwipeDirection; createdAtMillis: number }>();
+	// Traços dos membros (ordenam o deck) e assistidos do usuário (saem do deck).
+	const memberTastes = new SvelteMap<string, TasteProfile | null>();
+	const watchedIds = new SvelteMap<number, boolean>();
 
 	function isEligible(id: number): boolean {
+		if (!room?.includeWatched && watchedIds.has(id)) return false;
 		const swipe = swiped.get(id);
 		if (!swipe) return true;
 		if (room?.mode === 'continuous' && swipe.direction === 'left') {
@@ -54,6 +66,24 @@
 			return swipe.createdAtMillis < cutoff; // reciclável: volta à pilha
 		}
 		return false;
+	}
+
+	function sortByAffinity(titles: TmdbTitle[]): TmdbTitle[] {
+		if (room?.deckOrder === 'discovery' || !memberTastes.size) return titles;
+		const tastes = [...memberTastes.values()];
+		return [...titles].sort(
+			(a, b) =>
+				meanAffinity(tastes, {
+					genreIds: b.genre_ids,
+					year: titleYear(b),
+					originalLanguage: b.original_language
+				}) -
+				meanAffinity(tastes, {
+					genreIds: a.genre_ids,
+					year: titleYear(a),
+					originalLanguage: a.original_language
+				})
+		);
 	}
 
 	async function loadMore() {
@@ -92,21 +122,32 @@
 				}
 			}
 			if (generation !== deckGeneration) return;
-			deck = [...deck, ...found];
+			deck = [...deck, ...sortByAffinity(found)];
 		} finally {
 			if (generation === deckGeneration) loadingMore = false;
 		}
 	}
 
 	async function handleSwipe(title: TmdbTitle, direction: SwipeDirection) {
+		const previousDirection = swiped.get(title.id)?.direction ?? null;
 		swiped.set(title.id, { direction, createdAtMillis: Date.now() });
 		lastSwipe = direction === 'left' ? { movieId: title.id, direction, title } : null;
 		try {
-			const match = await recordSwipe(roomId, title.id, direction, {
-				title: title.title ?? title.name ?? '',
-				posterPath: title.poster_path ?? '',
-				mediaType: room?.mediaType ?? 'movie'
-			});
+			const match = await recordSwipe(
+				roomId,
+				title.id,
+				direction,
+				{
+					title: title.title ?? title.name ?? '',
+					posterPath: title.poster_path ?? '',
+					mediaType: room?.mediaType ?? 'movie',
+					genreIds: title.genre_ids ?? [],
+					year: titleYear(title),
+					originalLanguage: title.original_language,
+					voteAverage: title.vote_average
+				},
+				previousDirection
+			);
 			if (match) {
 				toast = `Match! ${match.title}`;
 				setTimeout(() => (toast = ''), 4000);
@@ -150,6 +191,15 @@
 
 	function onMembers(list: (Member & { uid: string })[]) {
 		members = list;
+		// Carrega o traço de cada membro ativo uma vez (ordenação do deck).
+		for (const m of list) {
+			if (m.isActive && !memberTastes.has(m.uid)) {
+				memberTastes.set(m.uid, null);
+				void getDoc(doc(db, 'users', m.uid, 'taste', room?.mediaType ?? 'movie')).then((t) =>
+					memberTastes.set(m.uid, t.exists() ? (t.data() as TasteProfile) : null)
+				);
+			}
+		}
 		// Sala de sessão única sem membros ativos → encerra (o que vier primeiro)
 		if (room?.mode === 'single_session' && room.status === 'open') {
 			if (list.length && list.every((m) => !m.isActive)) {
@@ -222,6 +272,21 @@
 					createdAtMillis: s.createdAtMillis
 				});
 			}
+			// Assistidos do usuário saem do deck (a menos que a sala inclua).
+			if (!room.includeWatched) {
+				const myUid = auth.currentUser?.uid;
+				if (myUid) {
+					void getDocs(collection(db, 'users', myUid, 'watched')).then((snap) => {
+						for (const d of snap.docs) {
+							const tmdbId = d.data().tmdbId as number | undefined;
+							if (tmdbId !== undefined && d.data().mediaType === room?.mediaType) {
+								watchedIds.set(tmdbId, true);
+							}
+						}
+					});
+				}
+			}
+			void touchLastSeenMatches(roomId);
 			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
 			unsubMembers = subscribeMembers(roomId, onMembers);
 			unsubSuper = subscribeSuperLikes(roomId, (l) => (superLikes = l));
@@ -269,7 +334,7 @@
 		<header>
 			<div>
 				<h1>
-					{room.mediaType === 'movie' ? 'Filmes' : 'Séries'}
+					{room.name || (room.mediaType === 'movie' ? 'Filmes' : 'Séries')}
 				</h1>
 				<button class="code" onclick={copyCode} title="Copiar código">
 					{room.code}

@@ -4,6 +4,7 @@ import {
 	onAuthStateChanged,
 	signInAnonymously,
 	signInWithPopup,
+	signOut,
 	type User
 } from 'firebase/auth';
 import { readable } from 'svelte/store';
@@ -18,6 +19,10 @@ export async function ensureSignedIn(): Promise<User> {
 	if (auth.currentUser) return auth.currentUser;
 	const credential = await signInAnonymously(auth);
 	return credential.user;
+}
+
+export function logout(): Promise<void> {
+	return signOut(auth);
 }
 
 const googleProvider = new GoogleAuthProvider();

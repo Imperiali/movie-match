@@ -23,6 +23,9 @@
 	let minYear = $state('');
 	let minRating = $state('');
 	let recycleDays = $state(30);
+	let roomName = $state('');
+	let deckOrder = $state<Room['deckOrder']>('personalized');
+	let includeWatched = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -33,6 +36,9 @@
 		minYear = room.filters.minYear?.toString() ?? '';
 		minRating = room.filters.minRating?.toString() ?? '';
 		recycleDays = room.recycleAfterDays ?? 30;
+		roomName = room.name ?? '';
+		deckOrder = room.deckOrder ?? 'personalized';
+		includeWatched = room.includeWatched ?? false;
 		void genres(room.mediaType).then((g) => (genreList = g.genres));
 		void streamingProviders(room.mediaType).then((p) => (providerList = p.results.slice(0, 24)));
 	});
@@ -48,7 +54,13 @@
 		};
 		const days = Math.max(1, Math.floor(recycleDays) || 30);
 		try {
-			await updateRoomSettings(roomId, { filters, recycleAfterDays: days });
+			await updateRoomSettings(roomId, {
+				filters,
+				recycleAfterDays: days,
+				deckOrder: deckOrder ?? 'personalized',
+				includeWatched,
+				name: roomName
+			});
 			onsaved(filters, days);
 		} catch {
 			error = 'Não foi possível salvar';
@@ -62,6 +74,27 @@
 <div class="modal" role="dialog" aria-modal="true" aria-label="Configurações da sala">
 	<h3>Configurações da sala</h3>
 	<p class="hint">Novos filtros valem para os próximos títulos carregados.</p>
+
+	<label class="field">
+		Nome da sala (opcional)
+		<input bind:value={roomName} placeholder="Ex.: Cinema de sexta" maxlength="40" />
+	</label>
+
+	<fieldset class="deck-order">
+		<legend>Ordem do deck</legend>
+		<label>
+			<input type="radio" bind:group={deckOrder} value="personalized" /> Personalizado (pelo gosto do
+			grupo)
+		</label>
+		<label>
+			<input type="radio" bind:group={deckOrder} value="discovery" /> Modo descoberta (ordem do TMDB)
+		</label>
+	</fieldset>
+
+	<label class="field row">
+		<input type="checkbox" bind:checked={includeWatched} />
+		Incluir títulos que alguém já viu
+	</label>
 
 	<FilterPicker
 		{genreList}
@@ -136,6 +169,39 @@
 		background: #2a2a2a;
 		color: #eee;
 		text-align: center;
+	}
+	.field {
+		display: block;
+		font-size: 0.85rem;
+		color: #aaa;
+		margin-bottom: 0.9rem;
+	}
+	.field input:not([type='checkbox']) {
+		display: block;
+		width: 100%;
+		margin-top: 0.3rem;
+		padding: 0.5rem;
+		border: 1px solid #444;
+		border-radius: 0.5rem;
+		background: #2a2a2a;
+		color: #eee;
+		box-sizing: border-box;
+	}
+	.field.row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.deck-order {
+		border: 1px solid #333;
+		border-radius: 0.5rem;
+		margin-bottom: 0.9rem;
+		font-size: 0.85rem;
+		color: #aaa;
+	}
+	.deck-order label {
+		display: block;
+		margin-bottom: 0.4rem;
 	}
 	.error {
 		color: #ff6b6b;

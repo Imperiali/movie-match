@@ -2,6 +2,45 @@ rules_version = '2';
 service cloud.firestore {
 	match /databases/{database}/documents {
 
+		function signedIn() {
+			return request.auth != null;
+		}
+
+		function isGoogle() {
+			return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com';
+		}
+
+		function follows(a, b) {
+			return exists(/databases/$(database)/documents/users/$(a)/following/$(b));
+		}
+
+		function isMutual(a, b) {
+			return follows(a, b) && follows(b, a);
+		}
+
+		function profile(uid) {
+			return get(/databases/$(database)/documents/users/$(uid)).data;
+		}
+
+		// Settings com default quando o perfil ainda não existe (doc ausente ou
+		// parcial — writers usam merge antes do ensureProfile completar).
+		function libVisibilityOf(uid) {
+			return exists(/databases/$(database)/documents/users/$(uid))
+				? profile(uid).get('settings', {}).get('libraryVisibility', 'private')
+				: 'private';
+		}
+
+		function shareLikesOf(uid) {
+			return exists(/databases/$(database)/documents/users/$(uid))
+				&& profile(uid).get('settings', {}).get('shareLikesWithDuos', false);
+		}
+
+		function canSee(owner, visibility) {
+			return request.auth.uid == owner
+				|| visibility == 'public'
+				|| (visibility == 'mutuals' && isMutual(request.auth.uid, owner));
+		}
+
 		function isMember(roomId) {
 			return request.auth != null
 				&& exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
@@ -16,27 +55,110 @@ service cloud.firestore {
 			return request.resource.data.uid;
 		}
 
-		match /users/{uid}/rooms/{roomId} {
-			allow read, write: if request.auth != null && request.auth.uid == uid;
+		match /users/{uid} {
+			// Perfil público básico; qualquer autenticado lê.
+			allow read: if signedIn();
+			allow write: if request.auth.uid == uid;
+
+			match /rooms/{roomId} {
+				allow read, write: if request.auth.uid == uid;
+			}
+
+			match /library/{key} {
+				allow list: if signedIn() && canSee(uid, libVisibilityOf(uid));
+				// get pontual também para a interseção da dupla (opção B): conexão mútua
+				// com shareLikesWithDuos ligado pode checar chaves específicas, sem listar.
+				allow get: if signedIn() && (canSee(uid, libVisibilityOf(uid))
+					|| (isMutual(request.auth.uid, uid) && shareLikesOf(uid)));
+				allow write: if request.auth.uid == uid;
+			}
+
+			match /taste/{mediaType} {
+				// Traço agregado é público (não revela títulos).
+				allow read: if signedIn();
+				allow write: if request.auth.uid == uid;
+			}
+
+			match /following/{target} {
+				allow read: if signedIn();
+				allow create: if request.auth.uid == uid && isGoogle() && target != uid
+					&& !exists(/databases/$(database)/documents/users/$(target)/blocked/$(uid));
+				allow delete: if request.auth.uid == uid;
+			}
+
+			match /followers/{follower} {
+				allow read: if signedIn();
+				allow create: if request.auth.uid == follower
+					&& exists(/databases/$(database)/documents/users/$(follower)/following/$(uid));
+				allow delete: if request.auth.uid == follower || request.auth.uid == uid;
+			}
+
+			match /blocked/{target} {
+				allow read, write: if request.auth.uid == uid;
+			}
+
+			match /watched/{key} {
+				allow read: if signedIn() && canSee(uid, resource.data.visibility);
+				allow delete: if request.auth.uid == uid;
+				allow create, update: if request.auth.uid == uid
+					&& request.resource.data.source in ['app', 'letterboxd', 'imdb', 'trakt']
+					// importado nasce privado; publicar depois é um update
+					&& (resource != null || request.resource.data.source == 'app'
+						|| request.resource.data.visibility == 'private')
+					&& (!('comment' in request.resource.data) || request.resource.data.comment.size() <= 1000)
+					&& (!('rating' in request.resource.data)
+						|| (request.resource.data.rating >= 0.5 && request.resource.data.rating <= 5));
+			}
+
+			match /imports/{importId} {
+				allow read, write: if request.auth.uid == uid && isGoogle();
+			}
+		}
+
+		match /handles/{handle} {
+			allow read: if signedIn();
+			allow create: if isGoogle() && request.resource.data.uid == request.auth.uid;
+			allow delete: if signedIn() && resource.data.uid == request.auth.uid;
 		}
 
 		match /rooms/{roomId} {
 			// Qualquer autenticado pode ler a sala pelo código (para entrar) e criar salas.
 			// TODO: restringir read a membros quando o lookup por código for via Function.
-			allow read: if request.auth != null;
-			allow create: if request.auth != null;
+			allow read: if signedIn();
+			// Sala comum (kind ausente ou 'group') continua livre. Sala 'duo' exige id
+			// determinístico duo_{uidMenor}_{uidMaior}_{mediaType}, os dois participantes
+			// mútuos e o autor entre eles. 'crew' entra numa fase posterior.
+			allow create: if signedIn() && (
+				request.resource.data.get('kind', 'group') == 'group'
+				|| (request.resource.data.kind == 'duo'
+					&& request.resource.data.participants.size() == 2
+					&& request.resource.data.participants[0] < request.resource.data.participants[1]
+					&& request.auth.uid in request.resource.data.participants
+					&& isMutual(request.resource.data.participants[0], request.resource.data.participants[1])
+					&& roomId == 'duo_'
+						+ request.resource.data.participants[0] + '_'
+						+ request.resource.data.participants[1] + '_'
+						+ request.resource.data.mediaType));
 			// Membros atualizam campos operacionais (status, lastActivityAt).
-			// Campos estruturais (filtros, modo, reciclagem) só o criador.
+			// Campos estruturais (filtros, modo, reciclagem, deckOrder...) só o criador —
+			// em salas 'duo', qualquer um dos dois participantes pode alterar.
 			allow update: if isMember(roomId)
 				&& (!request.resource.data.diff(resource.data)
 						.affectedKeys()
-						.hasAny(['filters', 'recycleAfterDays', 'mode', 'mediaType', 'matchRule', 'code', 'createdBy'])
-					|| isCreator(roomId));
+						.hasAny(['filters', 'recycleAfterDays', 'mode', 'mediaType', 'matchRule', 'code', 'createdBy', 'deckOrder', 'includeWatched', 'name', 'participants', 'invited', 'kind'])
+					|| isCreator(roomId)
+					|| (resource.data.get('kind', 'group') == 'duo'
+						&& request.auth.uid in resource.data.participants));
 			allow delete: if false;
 
 			match /members/{uid} {
 				allow read: if isMember(roomId);
-				allow write: if request.auth.uid == uid;
+				// Além do próprio uid: o criador remove membros, e um participante de
+				// sala duo pode criar o membro do outro (sala criada num único cliente).
+				allow write: if request.auth.uid == uid
+					|| isCreator(roomId)
+					|| (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') == 'duo'
+						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants);
 			}
 
 			match /swipes/{swipeId} {
@@ -60,7 +182,33 @@ service cloud.firestore {
 			match /matches/{movieId} {
 				allow read: if isMember(roomId);
 				allow write: if isMember(roomId); // MVP client-side; travar quando houver Function
+
+				match /ratings/{uid} {
+					allow read: if request.auth.uid == uid
+						|| (isMember(roomId)
+							&& get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.ratingsRevealed == true);
+					allow create, update: if request.auth.uid == uid && isMember(roomId)
+						&& request.resource.data.rating >= 0.5 && request.resource.data.rating <= 5;
+					allow delete: if request.auth.uid == uid && isMember(roomId);
+				}
+
+				match /comments/{commentId} {
+					allow read: if isMember(roomId);
+					// Só quem confirmou que assistiu comenta (está em watchedBy).
+					allow create: if isMember(roomId)
+						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.watchedBy
+						&& request.resource.data.uid == request.auth.uid
+						&& request.resource.data.text.size() <= 500;
+					// Autor edita (texto/spoiler/editedAt) ou exclui o próprio comentário.
+					allow update, delete: if isMember(roomId) && resource.data.uid == request.auth.uid;
+				}
 			}
+		}
+
+		// Agregado público de reviews — somente Cloud Function escreve.
+		match /titles/{key} {
+			allow read: if signedIn();
+			allow write: if false;
 		}
 	}
 }

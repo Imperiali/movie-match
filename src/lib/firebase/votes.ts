@@ -2,7 +2,9 @@ import {
 	collection,
 	deleteDoc,
 	doc,
+	getDoc,
 	getDocs,
+	increment,
 	onSnapshot,
 	orderBy,
 	query,
@@ -11,12 +13,15 @@ import {
 	setDoc,
 	updateDoc,
 	where,
+	type DocumentReference,
+	type Transaction,
 	type Unsubscribe
 } from 'firebase/firestore';
 import { db } from './app';
 import { ensureSignedIn } from './auth';
 import { watchProviders } from '#lib/tmdb/client';
-import type { Member, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
+import { decadeKey, decayFactor, SWIPE_WEIGHTS } from '#lib/taste';
+import type { MediaType, Member, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
 
 const LIKE_DIRECTIONS: SwipeDirection[] = ['right', 'up'];
 
@@ -24,22 +29,115 @@ function swipeRef(roomId: string, uid: string, movieId: number) {
 	return doc(db, 'rooms', roomId, 'swipes', `${uid}_${movieId}`);
 }
 
+function libraryRef(uid: string, mediaType: MediaType, movieId: number) {
+	return doc(db, 'users', uid, 'library', `${mediaType}_${movieId}`);
+}
+
+function tasteRef(uid: string, mediaType: MediaType) {
+	return doc(db, 'users', uid, 'taste', mediaType);
+}
+
 export interface SwipeTitleMeta {
 	title: string;
 	posterPath: string;
-	mediaType: 'movie' | 'tv';
+	mediaType: MediaType;
+	genreIds: number[];
+	year?: number;
+	originalLanguage?: string;
+	voteAverage?: number;
+}
+
+type SwipeMetaKeys = 'genreIds' | 'year' | 'originalLanguage' | 'voteAverage';
+
+function pickMeta(
+	meta: SwipeTitleMeta,
+	keys: SwipeMetaKeys[]
+): Partial<Pick<SwipeTitleMeta, SwipeMetaKeys>> {
+	return Object.fromEntries(
+		keys.map((key) => [key, meta[key]]).filter(([, value]) => value !== undefined)
+	) as Partial<Pick<SwipeTitleMeta, SwipeMetaKeys>>;
+}
+
+/**
+ * Aplica o delta de um swipe no traço (`taste/{mediaType}`).
+ * Re-swipe na mesma direção não reaplica peso; mudança de direção
+ * reverte o peso anterior. Decaimento: quando `updatedAt` passou de um
+ * período, regrava os scores já decaídos (escrita absoluta); senão
+ * usa increments atômicos.
+ */
+function writeTasteDelta(
+	tx: Transaction,
+	ref: DocumentReference,
+	current: { exists(): boolean; data(): Record<string, unknown> | undefined } | null,
+	direction: SwipeDirection,
+	previous: SwipeDirection | null,
+	meta: SwipeTitleMeta,
+	providerIds: number[]
+) {
+	if (direction === previous) return;
+
+	const weight = SWIPE_WEIGHTS[direction] - (previous ? SWIPE_WEIGHTS[previous] : 0);
+	const wasLike = previous ? LIKE_DIRECTIONS.includes(previous) : false;
+	const isLike = LIKE_DIRECTIONS.includes(direction);
+
+	const counters: Record<string, ReturnType<typeof increment>> = {};
+	if (!previous) counters.swipes = increment(1);
+	if (isLike !== wasLike) counters.likes = increment(isLike ? 1 : -1);
+	if ((direction === 'up') !== (previous === 'up')) {
+		counters.superLikes = increment(direction === 'up' ? 1 : -1);
+	}
+	if ((direction === 'left') !== (previous === 'left')) {
+		counters.dislikes = increment(direction === 'left' ? 1 : -1);
+	}
+	if (meta.voteAverage !== undefined) {
+		const ratingDelta = (isLike ? meta.voteAverage : 0) - (wasLike ? meta.voteAverage : 0);
+		if (ratingDelta) counters.ratingSum = increment(ratingDelta);
+	}
+
+	const existing = current?.exists() ? (current.data() as Record<string, unknown>) : {};
+	const decay = current?.exists() ? decayFactor(existing as never) : 1;
+
+	const scoreFields = {
+		genreScores: meta.genreIds.map(String),
+		decadeScores: meta.year !== undefined ? [decadeKey(meta.year)] : [],
+		languageScores: meta.originalLanguage ? [meta.originalLanguage] : [],
+		providerScores: isLike && !wasLike ? providerIds.map(String) : []
+	} as const;
+
+	const data: Record<string, unknown> = { ...counters, updatedAt: serverTimestamp() };
+
+	if (decay !== 1) {
+		// Regrava todos os scores decaídos + delta do swipe atual.
+		for (const [field, keys] of Object.entries(scoreFields)) {
+			const old = (existing[field] as Record<string, number> | undefined) ?? {};
+			const next: Record<string, number> = {};
+			for (const [key, value] of Object.entries(old)) next[key] = value * decay;
+			for (const key of keys) next[key] = (next[key] ?? 0) + weight;
+			data[field] = next;
+		}
+	} else {
+		for (const [field, keys] of Object.entries(scoreFields)) {
+			data[field] = Object.fromEntries(keys.map((key) => [key, increment(weight)]));
+		}
+	}
+
+	tx.set(ref, data, { merge: true });
 }
 
 /**
  * Registra um swipe. Dislikes apenas gravam o voto; likes/soberlikes
  * atualizam o tally e criam o match ao atingir 2+ likes distintos.
- * Retorna o match criado, se houver.
+ * Likes também espelham na biblioteca do usuário; todo swipe alimenta
+ * o traço de preferência. `previousDirection` vem do histórico local de
+ * votos do chamador (a rule de leitura de swipes não permite get pontual
+ * em doc inexistente). Retorna o match criado, se houver.
  */
 export async function recordSwipe(
 	roomId: string,
 	movieId: number,
 	direction: SwipeDirection,
-	meta: SwipeTitleMeta
+	meta: SwipeTitleMeta,
+	previousDirection: SwipeDirection | null = null
 ): Promise<RoomMatch | null> {
 	const { uid } = await ensureSignedIn();
 	const isLike = LIKE_DIRECTIONS.includes(direction);
@@ -57,19 +155,68 @@ export async function recordSwipe(
 	const match = await runTransaction(db, async (tx) => {
 		// Reads devem preceder todos os writes na transação.
 		const tallyRef = doc(db, 'rooms', roomId, 'tally', String(movieId));
-		const tally = isLike ? await tx.get(tallyRef) : null;
+		const libRef = libraryRef(uid, meta.mediaType, movieId);
+		const tasteDocRef = tasteRef(uid, meta.mediaType);
+		const [tally, libEntry, tasteDoc] = await Promise.all([
+			isLike ? tx.get(tallyRef) : Promise.resolve(null),
+			isLike ? tx.get(libRef) : Promise.resolve(null),
+			tx.get(tasteDocRef)
+		]);
 
-		const swipeDoc = swipeRef(roomId, uid, movieId);
-		tx.set(swipeDoc, {
+		tx.set(swipeRef(roomId, uid, movieId), {
 			uid,
 			movieId,
 			direction,
 			title: meta.title,
 			posterPath: meta.posterPath,
+			mediaType: meta.mediaType,
+			...pickMeta(meta, ['genreIds', 'year', 'originalLanguage', 'voteAverage']),
 			createdAt: serverTimestamp()
 		});
 
 		tx.update(doc(db, 'rooms', roomId), { lastActivityAt: serverTimestamp() });
+
+		if (isLike) {
+			const creating = !libEntry?.exists();
+			// Mantém no máximo 20 salas de origem, mais recentes por último.
+			const sourceRoomIds = [
+				...((libEntry?.data()?.sourceRoomIds as string[] | undefined) ?? []).filter(
+					(id) => id !== roomId
+				),
+				roomId
+			].slice(-20);
+			const entry = {
+				tmdbId: movieId,
+				mediaType: meta.mediaType,
+				title: meta.title,
+				posterPath: meta.posterPath,
+				...pickMeta(meta, ['genreIds', 'year', 'voteAverage']),
+				likeCount: increment(1),
+				sourceRoomIds,
+				lastLikedAt: serverTimestamp(),
+				// superLiked só sobe para true — nunca desce num like comum.
+				...(creating
+					? { firstLikedAt: serverTimestamp(), superLiked: direction === 'up' }
+					: direction === 'up'
+						? { superLiked: true }
+						: {})
+			};
+			tx.set(libRef, entry, { merge: true });
+
+			// Contadores do perfil (merge — o doc completo vem do ensureProfile).
+			tx.set(
+				doc(db, 'users', uid),
+				{
+					'stats.likes': increment(1),
+					...(direction === 'up' ? { 'stats.superLikes': increment(1) } : {})
+				},
+				{ merge: true }
+			);
+		}
+
+		writeTasteDelta(tx, tasteDocRef, tasteDoc, direction, previousDirection, meta, [
+			...new Set(providers.map((p) => p.providerId))
+		]);
 
 		if (!isLike || !tally) return null;
 
@@ -81,6 +228,7 @@ export async function recordSwipe(
 		tx.set(tallyRef, { likeCount: voterIds.length, voterIds }, { merge: true });
 
 		if (voterIds.length >= 2) {
+			tx.set(doc(db, 'users', uid), { 'stats.matches': increment(1) }, { merge: true });
 			const matchData: RoomMatch = {
 				movieId,
 				title: meta.title,
@@ -88,7 +236,8 @@ export async function recordSwipe(
 				voterIds,
 				providers,
 				matchedAt: serverTimestamp() as RoomMatch['matchedAt'],
-				watched: false
+				watched: false,
+				origin: 'swipe'
 			};
 			tx.set(doc(db, 'rooms', roomId, 'matches', String(movieId)), matchData);
 			return matchData;
@@ -107,7 +256,34 @@ export async function undoSwipe(
 ): Promise<void> {
 	if (direction !== 'left') throw new Error('Só é possível desfazer swipes para a esquerda');
 	const { uid } = await ensureSignedIn();
-	await deleteDoc(swipeRef(roomId, uid, movieId));
+	const ref = swipeRef(roomId, uid, movieId);
+
+	// Reverte o peso do dislike no traço usando os metadados guardados no voto.
+	const snap = await getDoc(ref);
+	const swipe = snap.exists() ? (snap.data() as Swipe & Partial<SwipeTitleMeta>) : null;
+	await deleteDoc(ref);
+	if (!swipe) return;
+
+	// Votos antigos não têm mediaType denormalizado — cai para a sala.
+	let mediaType = swipe.mediaType;
+	if (!mediaType) {
+		const room = await getDoc(doc(db, 'rooms', roomId));
+		mediaType = (room.data()?.mediaType as MediaType | undefined) ?? 'movie';
+	}
+	const revert: Record<string, ReturnType<typeof increment>> = {
+		dislikes: increment(-1),
+		swipes: increment(-1)
+	};
+	const scoreKeys: Record<string, string[]> = {
+		genreScores: (swipe.genreIds ?? []).map(String),
+		decadeScores: swipe.year !== undefined ? [decadeKey(swipe.year)] : [],
+		languageScores: swipe.originalLanguage ? [swipe.originalLanguage] : []
+	};
+	const data: Record<string, unknown> = { ...revert, updatedAt: serverTimestamp() };
+	for (const [field, keys] of Object.entries(scoreKeys)) {
+		data[field] = Object.fromEntries(keys.map((key) => [key, increment(-SWIPE_WEIGHTS.left)]));
+	}
+	await setDoc(doc(db, 'users', uid, 'taste', mediaType), data, { merge: true });
 }
 
 export interface MySwipe {

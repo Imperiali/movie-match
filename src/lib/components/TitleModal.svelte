@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { details, logoUrl, posterUrl, watchProviders } from '#lib/tmdb/client';
+	import { details, logoUrl, posterUrl, titleYear, watchProviders } from '#lib/tmdb/client';
+	import { addToLibrary, isInLibrary, removeFromLibrary } from '#lib/firebase/library';
 	import type { TmdbDetails } from '#lib/tmdb/types';
 	import type { MediaType, WatchProvider } from '#lib/types';
 
@@ -25,11 +26,16 @@
 	let detail = $state<TmdbDetails | null>(null);
 	let providerList = $state<WatchProvider[]>([]);
 	let loading = $state(true);
+	let inLibrary = $state(false);
+	let libraryBusy = $state(false);
 
 	const shownProviders = $derived(providers ?? providerList);
 
 	$effect(() => {
 		loading = true;
+		void isInLibrary(mediaType, movieId)
+			.then((v) => (inLibrary = v))
+			.catch(() => {});
 		void details(mediaType, movieId).then((d) => {
 			detail = d;
 			loading = false;
@@ -48,6 +54,31 @@
 
 	function year(d: TmdbDetails): string {
 		return (d.release_date ?? d.first_air_date ?? '').slice(0, 4);
+	}
+
+	async function toggleLibrary() {
+		if (!detail || libraryBusy) return;
+		libraryBusy = true;
+		try {
+			if (inLibrary) {
+				await removeFromLibrary(mediaType, movieId);
+				inLibrary = false;
+			} else {
+				await addToLibrary({
+					tmdbId: movieId,
+					mediaType,
+					title,
+					posterPath,
+					genreIds: detail.genres.map((g) => g.id),
+					year: titleYear(detail),
+					voteAverage: detail.vote_average,
+					originalLanguage: detail.original_language
+				});
+				inLibrary = true;
+			}
+		} finally {
+			libraryBusy = false;
+		}
 	}
 </script>
 
@@ -87,6 +118,9 @@
 			{/each}
 		</div>
 	{/if}
+	<button class="want" class:in-library={inLibrary} onclick={toggleLibrary} disabled={libraryBusy}>
+		{inLibrary ? '✓ Na sua biblioteca' : '♥ Quero ver'}
+	</button>
 </div>
 
 <style>
@@ -178,5 +212,23 @@
 	}
 	.providers img {
 		width: 1.2rem;
+	}
+	.want {
+		width: 100%;
+		margin-top: 1rem;
+		padding: 0.65rem;
+		border: none;
+		border-radius: 0.5rem;
+		background: #e50914;
+		color: #fff;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.want.in-library {
+		background: #2a2a2a;
+		color: #4ade80;
+	}
+	.want:disabled {
+		opacity: 0.5;
 	}
 </style>

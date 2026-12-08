@@ -37,6 +37,15 @@ export function logoUrl(path: string): string {
 	return `${IMAGE_BASE}/w92${path}`;
 }
 
+/** Ano de lançamento/estreia do título (filmes e séries usam campos diferentes). */
+export function titleYear(
+	title: Pick<TmdbTitle, 'release_date' | 'first_air_date'>
+): number | undefined {
+	const date = title.release_date ?? title.first_air_date;
+	const year = date ? Number(date.slice(0, 4)) : NaN;
+	return Number.isFinite(year) ? year : undefined;
+}
+
 export function discover(
 	mediaType: MediaType,
 	filters: DiscoverFilters = {}

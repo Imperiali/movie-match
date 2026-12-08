@@ -3,6 +3,10 @@ import type { Timestamp } from 'firebase/firestore';
 export type MediaType = 'movie' | 'tv';
 export type RoomMode = 'single_session' | 'continuous';
 export type SwipeDirection = 'right' | 'left' | 'up';
+export type RoomKind = 'group' | 'duo' | 'crew';
+export type DeckOrder = 'personalized' | 'discovery';
+export type Visibility = 'private' | 'mutuals' | 'public';
+export type WatchedSource = 'app' | 'letterboxd' | 'imdb' | 'trakt';
 
 export interface RoomFilters {
 	genres: number[];
@@ -23,6 +27,12 @@ export interface Room {
 	matchRule: 'two';
 	recycleAfterDays: number;
 	filters: RoomFilters;
+	kind?: RoomKind; // ausente = 'group' (salas antigas)
+	name?: string;
+	participants?: string[]; // duo: [uidMenor, uidMaior]; crew: 3–8 uids
+	invited?: string[]; // só em crew — convites pendentes
+	deckOrder?: DeckOrder; // ausente = 'personalized'
+	includeWatched?: boolean; // deck inclui títulos já assistidos
 }
 
 export interface Member {
@@ -56,4 +66,62 @@ export interface RoomMatch {
 	matchedAt: Timestamp;
 	watched: boolean;
 	watchedAt?: Timestamp;
+	origin?: 'swipe' | 'library'; // ausente = 'swipe' (matches antigos)
+	watchedBy?: string[];
+	ratingsRevealed?: boolean;
+	queuedAt?: Timestamp;
+	dismissedBy?: string[];
+}
+
+export interface UserProfile {
+	displayName: string;
+	photoURL?: string;
+	handle?: string; // só contas Google; reservado em handles/{handle}
+	isAnonymous: boolean;
+	createdAt: Timestamp;
+	settings: {
+		libraryVisibility: Visibility;
+		shareLikesWithDuos: boolean;
+		reviewVisibility: Visibility;
+	};
+	stats: { likes: number; superLikes: number; matches: number; watched: number };
+	backfilledAt?: Timestamp;
+}
+
+export interface UserRoom {
+	code: string;
+	mediaType: MediaType;
+	joinedAt: Timestamp;
+	kind?: RoomKind;
+	pinned?: boolean;
+	archived?: boolean;
+	lastSeenMatchesAt?: Timestamp;
+}
+
+export interface LibraryEntry {
+	tmdbId: number;
+	mediaType: MediaType;
+	title: string;
+	posterPath: string;
+	genreIds: number[];
+	year?: number;
+	voteAverage?: number;
+	superLiked: boolean;
+	likeCount: number;
+	sourceRoomIds: string[];
+	firstLikedAt: Timestamp;
+	lastLikedAt: Timestamp;
+}
+
+export interface TasteProfile {
+	swipes: number;
+	likes: number;
+	superLikes: number;
+	dislikes: number;
+	genreScores: Record<string, number>;
+	decadeScores: Record<string, number>;
+	languageScores: Record<string, number>;
+	providerScores: Record<string, number>;
+	ratingSum: number; // soma da nota TMDB dos curtidos (média = ratingSum / likes)
+	updatedAt: Timestamp;
 }

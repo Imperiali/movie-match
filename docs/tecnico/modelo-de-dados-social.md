@@ -1,6 +1,6 @@
 # Modelo de Dados — Perfil, Conexões e Reviews (proposta)
 
-> Status: **proposta**, não implementado. Complementa [modelo-de-dados.md](./modelo-de-dados.md) (estado atual). Produto em [../propostas/](../propostas/README.md).
+> Status: **parcialmente implementado**. `users/{uid}` (perfil), `library`, `taste`, `handles`, os campos novos de `rooms` (`kind`, `name`, `participants`, `deckOrder`, `includeWatched`) e de `matches` (`origin`, `watchedBy`, `ratingsRevealed`, `queuedAt`, `dismissedBy`) já existem no código e nas rules. Ainda proposta: `following`/`followers`/`blocked`, `watched`, `imports`, `matches/{id}/ratings|comments` (regras já escritas) e `titles` (requer Function). Complementa [modelo-de-dados.md](./modelo-de-dados.md). Produto em [../propostas/](../propostas/README.md).
 
 ## Visão geral das coleções novas
 
