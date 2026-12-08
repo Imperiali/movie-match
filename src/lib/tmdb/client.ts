@@ -1,0 +1,81 @@
+import { PUBLIC_TMDB_API_KEY } from '$app/env/public';
+import type { MediaType } from '#lib/types';
+import type {
+	DiscoverFilters,
+	TmdbGenre,
+	TmdbPage,
+	TmdbTitle,
+	TmdbWatchProvider,
+	TmdbWatchProvidersResult
+} from './types';
+
+const BASE_URL = 'https://api.themoviedb.org/3';
+export const IMAGE_BASE = 'https://image.tmdb.org/t/p';
+
+const DEFAULT_LANGUAGE = 'pt-BR';
+const DEFAULT_REGION = 'BR';
+
+async function request<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
+	const url = new URL(`${BASE_URL}${path}`);
+	url.searchParams.set('api_key', PUBLIC_TMDB_API_KEY);
+	for (const [key, value] of Object.entries(params)) {
+		url.searchParams.set(key, String(value));
+	}
+	const response = await fetch(url);
+	if (!response.ok) {
+		throw new Error(`TMDB ${response.status}: ${path}`);
+	}
+	return response.json() as Promise<T>;
+}
+
+export function posterUrl(path: string | null, size: 'w185' | 'w500' | 'w780' = 'w500'): string {
+	return path ? `${IMAGE_BASE}/${size}${path}` : '';
+}
+
+export function logoUrl(path: string): string {
+	return `${IMAGE_BASE}/w92${path}`;
+}
+
+export function discover(
+	mediaType: MediaType,
+	filters: DiscoverFilters = {}
+): Promise<TmdbPage<TmdbTitle>> {
+	const params: Record<string, string | number> = {
+		language: filters.language ?? DEFAULT_LANGUAGE,
+		watch_region: DEFAULT_REGION,
+		sort_by: filters.sortBy ?? 'popularity.desc',
+		page: filters.page ?? 1,
+		'vote_count.gte': 50 // evita títulos obscuros sem pôster/sinopse
+	};
+	if (filters.genres?.length) params.with_genres = filters.genres.join(',');
+	if (filters.minRating) params['vote_average.gte'] = filters.minRating;
+	if (filters.providers?.length) params.with_watch_providers = filters.providers.join('|');
+	if (filters.minYear) {
+		params[mediaType === 'movie' ? 'primary_release_year' : 'first_air_date_year'] =
+			filters.minYear;
+	}
+	return request(`/discover/${mediaType}`, params);
+}
+
+export function trending(mediaType: MediaType, page = 1): Promise<TmdbPage<TmdbTitle>> {
+	return request(`/trending/${mediaType}/day`, { language: DEFAULT_LANGUAGE, page });
+}
+
+export function genres(mediaType: MediaType): Promise<{ genres: TmdbGenre[] }> {
+	return request(`/genre/${mediaType}/list`, { language: DEFAULT_LANGUAGE });
+}
+
+export function watchProviders(mediaType: MediaType, id: number): Promise<TmdbWatchProvider[]> {
+	return request<TmdbWatchProvidersResult>(`/${mediaType}/${id}/watch/providers`).then(
+		(data) => data.results?.[DEFAULT_REGION]?.flatrate ?? []
+	);
+}
+
+export function streamingProviders(
+	mediaType: MediaType
+): Promise<{ results: TmdbWatchProvider[] }> {
+	return request(`/watch/providers/${mediaType}`, {
+		language: DEFAULT_LANGUAGE,
+		watch_region: DEFAULT_REGION
+	});
+}

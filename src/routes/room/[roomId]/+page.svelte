@@ -1,0 +1,355 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
+	import { onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
+	import { finishRoom, getRoom, isExpired, updateRecycleDays } from '#lib/firebase/rooms';
+	import {
+		getMySwipes,
+		leaveRoom,
+		markWatched,
+		recordSwipe,
+		subscribeMatches,
+		subscribeMembers,
+		undoSwipe
+	} from '#lib/firebase/votes';
+	import { auth } from '#lib/firebase/app';
+	import { goto } from '$app/navigation';
+	import { discover } from '#lib/tmdb/client';
+	import type { TmdbTitle } from '#lib/tmdb/types';
+	import type { Member, Room, RoomMatch, SwipeDirection } from '#lib/types';
+	import SwipeDeck from '#lib/components/SwipeDeck.svelte';
+	import MatchList from '#lib/components/MatchList.svelte';
+
+	const roomId = page.params.roomId ?? '';
+
+	let room = $state<Room | null>(null);
+	let members = $state<(Member & { uid: string })[]>([]);
+	let matches = $state<RoomMatch[]>([]);
+	let deck = $state<TmdbTitle[]>([]);
+	let loading = $state(true);
+	let loadingMore = $state(false);
+	let notFound = $state(false);
+	let toast = $state('');
+	let lastSwipe = $state<{ movieId: number; direction: SwipeDirection; title: TmdbTitle } | null>(
+		null
+	);
+
+	let nextPage = 1;
+	let nextReleasePage = 1;
+	const swiped = new SvelteMap<number, { direction: SwipeDirection; createdAtMillis: number }>();
+
+	function isEligible(id: number): boolean {
+		const swipe = swiped.get(id);
+		if (!swipe) return true;
+		if (room?.mode === 'continuous' && swipe.direction === 'left') {
+			const cutoff = Date.now() - (room.recycleAfterDays ?? 30) * 86_400_000;
+			return swipe.createdAtMillis < cutoff; // reciclável: volta à pilha
+		}
+		return false;
+	}
+
+	async function loadMore() {
+		if (!room || loadingMore) return;
+		loadingMore = true;
+		try {
+			const found: TmdbTitle[] = [];
+			// Busca até encher a pilha ou esgotar páginas razoáveis
+			const base = {
+				genres: room.filters.genres,
+				minYear: room.filters.minYear,
+				minRating: room.filters.minRating,
+				providers: room.filters.providers
+			};
+			while (found.length < 15 && nextPage <= 10) {
+				const result = await discover(room.mediaType, { ...base, page: nextPage++ });
+				found.push(...result.results.filter((t) => isEligible(t.id)));
+				if (nextPage > result.total_pages) break;
+			}
+			// Salas contínuas: intercala lançamentos recentes no feed
+			if (room.mode === 'continuous' && nextReleasePage <= 5) {
+				const releaseSort =
+					room.mediaType === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc';
+				const recent = await discover(room.mediaType, {
+					...base,
+					page: nextReleasePage++,
+					sortBy: releaseSort
+				});
+				const inDeck = new Set(deck.map((t) => t.id));
+				for (const t of recent.results) {
+					if (found.length >= 20) break;
+					if (!inDeck.has(t.id) && !found.some((f) => f.id === t.id) && isEligible(t.id)) {
+						found.push(t);
+					}
+				}
+			}
+			deck = [...deck, ...found];
+		} finally {
+			loadingMore = false;
+		}
+	}
+
+	async function handleSwipe(title: TmdbTitle, direction: SwipeDirection) {
+		swiped.set(title.id, { direction, createdAtMillis: Date.now() });
+		lastSwipe = direction === 'left' ? { movieId: title.id, direction, title } : null;
+		try {
+			const match = await recordSwipe(roomId, title.id, direction, {
+				title: title.title ?? title.name ?? '',
+				posterPath: title.poster_path ?? '',
+				mediaType: room?.mediaType ?? 'movie'
+			});
+			if (match) {
+				toast = `Match! ${match.title}`;
+				setTimeout(() => (toast = ''), 4000);
+			}
+		} catch (e) {
+			console.error('Falha ao registrar swipe', e);
+			toast = 'Não foi possível registrar o voto';
+			setTimeout(() => (toast = ''), 4000);
+		}
+	}
+
+	async function handleUndo() {
+		if (!lastSwipe) return;
+		const { movieId, direction, title } = lastSwipe;
+		lastSwipe = null;
+		await undoSwipe(roomId, movieId, direction);
+		swiped.delete(movieId);
+		deck = [title, ...deck];
+	}
+
+	let copied = $state(false);
+	async function copyCode() {
+		if (!room) return;
+		await navigator.clipboard.writeText(room.code);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
+
+	const finished = $derived(room !== null && (room.status === 'finished' || isExpired(room)));
+	const isCreator = $derived(room?.createdBy === auth.currentUser?.uid);
+
+	function onMembers(list: (Member & { uid: string })[]) {
+		members = list;
+		// Sala de sessão única sem membros ativos → encerra (o que vier primeiro)
+		if (room?.mode === 'single_session' && room.status === 'open') {
+			if (list.length && list.every((m) => !m.isActive)) {
+				void finishRoom(roomId).then(() => {
+					if (room) room.status = 'finished';
+				});
+			}
+		}
+	}
+
+	async function handleLeave() {
+		await leaveRoom(roomId);
+		void goto(resolve('/'));
+	}
+
+	async function handleFinish() {
+		await finishRoom(roomId);
+		if (room) room.status = 'finished';
+	}
+
+	let recycleDays = $state(30);
+	async function saveRecycleDays() {
+		if (!room || !Number.isFinite(recycleDays) || recycleDays < 1) return;
+		await updateRecycleDays(roomId, Math.floor(recycleDays));
+		room.recycleAfterDays = Math.floor(recycleDays);
+	}
+
+	onMount(() => {
+		let unsubMatches: (() => void) | undefined;
+		let unsubMembers: (() => void) | undefined;
+		void (async () => {
+			room = await getRoom(roomId);
+			if (!room) {
+				notFound = true;
+				loading = false;
+				return;
+			}
+			recycleDays = room.recycleAfterDays ?? 30;
+			if (isExpired(room)) {
+				await finishRoom(roomId);
+				room.status = 'finished';
+			}
+			for (const s of await getMySwipes(roomId)) {
+				swiped.set(s.movieId, {
+					direction: s.direction,
+					createdAtMillis: s.createdAtMillis
+				});
+			}
+			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
+			unsubMembers = subscribeMembers(roomId, onMembers);
+			loading = false;
+			await loadMore();
+		})();
+		return () => {
+			unsubMatches?.();
+			unsubMembers?.();
+		};
+	});
+</script>
+
+<svelte:head>
+	<title>Sala {room?.code ?? ''} — Movie Match</title>
+</svelte:head>
+
+<main>
+	{#if loading}
+		<p class="center">Carregando sala…</p>
+	{:else if notFound}
+		<h1>Sala não encontrada</h1>
+		<a href={resolve('/')}>Voltar para o início</a>
+	{:else if finished}
+		<div class="finished">
+			<h1>Sala encerrada</h1>
+			<p>Essa sessão expirou ou foi encerrada.</p>
+			<MatchList {matches} {members} onMarkWatched={(id: number) => void markWatched(roomId, id)} />
+			<a href={resolve('/')}>Voltar para o início</a>
+		</div>
+	{:else if room}
+		<header>
+			<div>
+				<h1>
+					{room.mediaType === 'movie' ? 'Filmes' : 'Séries'}
+				</h1>
+				<button class="code" onclick={copyCode} title="Copiar código">
+					{room.code}
+					{copied ? '✓' : '⧉'}
+				</button>
+			</div>
+			<p class="members">
+				{members
+					.filter((m) => m.isActive)
+					.map((m) => m.nickname)
+					.join(' · ')}
+			</p>
+		</header>
+
+		{#if toast}
+			<div class="toast">{toast}</div>
+		{/if}
+
+		<SwipeDeck
+			bind:deck
+			onSwipe={handleSwipe}
+			onUndo={handleUndo}
+			canUndo={lastSwipe !== null}
+			onNeedMore={loadMore}
+		/>
+
+		<MatchList {matches} {members} onMarkWatched={(id: number) => void markWatched(roomId, id)} />
+
+		{#if isCreator && room.mode === 'continuous'}
+			<label class="recycle">
+				Rejeitados voltam à pilha após
+				<input
+					type="number"
+					min="1"
+					max="365"
+					bind:value={recycleDays}
+					onchange={() => void saveRecycleDays()}
+				/>
+				dias
+			</label>
+		{/if}
+
+		<footer>
+			<button class="ghost" onclick={handleLeave}>Sair da sala</button>
+			{#if isCreator}
+				<button class="ghost danger" onclick={handleFinish}>Encerrar sala</button>
+			{/if}
+		</footer>
+	{/if}
+</main>
+
+<style>
+	main {
+		max-width: 28rem;
+		margin: 0 auto;
+		padding: 1rem;
+		font-family: system-ui, sans-serif;
+		color: #eee;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1.25rem;
+	}
+	.center {
+		text-align: center;
+		margin-top: 3rem;
+	}
+	header {
+		text-align: center;
+	}
+	header h1 {
+		display: inline;
+		font-size: 1.2rem;
+		margin-right: 0.5rem;
+	}
+	.code {
+		border: 1px dashed #555;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: #eee;
+		padding: 0.2rem 0.6rem;
+		font-size: 0.9rem;
+		letter-spacing: 0.1em;
+		cursor: pointer;
+	}
+	.members {
+		color: #888;
+		font-size: 0.85rem;
+		margin: 0.4rem 0 0;
+	}
+	.toast {
+		position: fixed;
+		top: 1rem;
+		left: 50%;
+		transform: translateX(-50%);
+		background: #4ade80;
+		color: #111;
+		font-weight: 700;
+		padding: 0.6rem 1.2rem;
+		border-radius: 2rem;
+		z-index: 10;
+	}
+	a {
+		color: #e50914;
+	}
+	.finished {
+		text-align: center;
+		margin-top: 2rem;
+	}
+	footer {
+		display: flex;
+		gap: 1rem;
+		justify-content: center;
+	}
+	.ghost {
+		padding: 0.5rem 1rem;
+		border: 1px solid #555;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: #ccc;
+		cursor: pointer;
+	}
+	.ghost.danger {
+		border-color: #e50914;
+		color: #e50914;
+	}
+	.recycle {
+		font-size: 0.8rem;
+		color: #888;
+	}
+	.recycle input {
+		width: 4rem;
+		padding: 0.25rem;
+		border: 1px solid #444;
+		border-radius: 0.4rem;
+		background: #1c1c1c;
+		color: #eee;
+		text-align: center;
+	}
+</style>

@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+	match /databases/{database}/documents {
+
+		function isMember(roomId) {
+			return request.auth != null
+				&& exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+		}
+
+		function swipeUid() {
+			return request.resource.data.uid;
+		}
+
+		match /users/{uid}/rooms/{roomId} {
+			allow read, write: if request.auth != null && request.auth.uid == uid;
+		}
+
+		match /rooms/{roomId} {
+			// Qualquer autenticado pode ler a sala pelo código (para entrar) e criar salas.
+			// TODO: restringir read a membros quando o lookup por código for via Function.
+			allow read: if request.auth != null;
+			allow create: if request.auth != null;
+			allow update: if isMember(roomId);
+			allow delete: if false;
+
+			match /members/{uid} {
+				allow read: if isMember(roomId);
+				allow write: if request.auth.uid == uid;
+			}
+
+			match /swipes/{swipeId} {
+				// Cada membro lê apenas os próprios votos — ocultos até dar match.
+				allow read: if request.auth != null && request.auth.uid == resource.data.uid;
+				allow create: if request.auth.uid == swipeUid() && isMember(roomId);
+				// Re-swipe em título já votado sobrescreve o próprio voto (tally deduplica por uid).
+				allow update: if request.auth.uid == swipeUid() && isMember(roomId);
+				// Undo só é permitido para dislikes (ver docs/produto.md).
+				allow delete: if request.auth != null && request.auth.uid == resource.data.uid
+					&& resource.data.direction == 'left';
+			}
+
+			match /tally/{movieId} {
+				allow read, write: if isMember(roomId);
+			}
+
+			match /matches/{movieId} {
+				allow read: if isMember(roomId);
+				allow write: if isMember(roomId); // MVP client-side; travar quando houver Function
+			}
+		}
+	}
+}

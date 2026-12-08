@@ -1,0 +1,9 @@
+{
+  "lastQuery": "Com isso, o build parou de funcionar e tem o erro: \n  PUBLIC_FIREBASE_EMULATOR\n    - Value is missing. If it is optional, add a validator declaring it as such.\n\nNão devemos contar com o emulador para o build, após o deploy ele olha pro firebase de fato",
+  "perAgentQuery": {},
+  "graftReads": 0,
+  "sourceReads": 0,
+  "savedTokens": 0,
+  "injectedPointers": [],
+  "nudges": 0
+}
