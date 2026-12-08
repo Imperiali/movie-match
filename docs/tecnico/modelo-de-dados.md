@@ -90,3 +90,5 @@ users/{uid}/rooms/{roomId}
 ```
 
 Gravado no `joinRoom` (merge) para contas Google e anônimas — alimenta a seção "Minhas salas" da home. Histórico de matches por usuário fica implícito via `matches.voterIds`.
+
+> Evolução proposta (perfil, biblioteca, traço de gosto, conexões, salas de dupla e reviews): ver [modelo-de-dados-social.md](./modelo-de-dados-social.md).

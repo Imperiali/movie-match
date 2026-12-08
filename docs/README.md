@@ -10,11 +10,13 @@ Catálogo colaborativo de filmes para grupos de duas ou mais pessoas decidirem o
 
 ## Índice
 
-| Documento                                                  | Conteúdo                                                    |
-| ---------------------------------------------------------- | ----------------------------------------------------------- |
-| [produto.md](./produto.md)                                 | Visão do produto, personas, fluxos e regras de negócio      |
-| [tecnico/arquitetura.md](./tecnico/arquitetura.md)         | Arquitetura geral, decisões técnicas e estrutura do projeto |
-| [tecnico/modelo-de-dados.md](./tecnico/modelo-de-dados.md) | Modelo de dados no Firestore e regras de segurança          |
-| [tecnico/api-filmes.md](./tecnico/api-filmes.md)           | Integração com a API de filmes (TMDB)                       |
-| [tecnico/pwa.md](./tecnico/pwa.md)                         | Requisitos de PWA: manifest, service worker, offline        |
-| [roadmap.md](./roadmap.md)                                 | Fases de desenvolvimento e backlog                          |
+| Documento                                                                | Conteúdo                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [produto.md](./produto.md)                                               | Visão do produto, personas, fluxos e regras de negócio                         |
+| [tecnico/arquitetura.md](./tecnico/arquitetura.md)                       | Arquitetura geral, decisões técnicas e estrutura do projeto                    |
+| [tecnico/modelo-de-dados.md](./tecnico/modelo-de-dados.md)               | Modelo de dados no Firestore e regras de segurança                             |
+| [tecnico/api-filmes.md](./tecnico/api-filmes.md)                         | Integração com a API de filmes (TMDB)                                          |
+| [tecnico/pwa.md](./tecnico/pwa.md)                                       | Requisitos de PWA: manifest, service worker, offline                           |
+| [tecnico/modelo-de-dados-social.md](./tecnico/modelo-de-dados-social.md) | Proposta de dados/regras para perfil, conexões e reviews                       |
+| [roadmap.md](./roadmap.md)                                               | Fases de desenvolvimento e backlog                                             |
+| [propostas/](./propostas/README.md)                                      | Propostas de evolução: perfil e salas, conexões e duplas, assistidos e reviews |

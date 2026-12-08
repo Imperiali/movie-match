@@ -54,9 +54,42 @@
 - [ ] Code-splitting do Firebase (chunk ~640kB)
 - [ ] App Check
 
+## Fase 6 — Perfil e gestão de salas ([proposta 01](./propostas/01-perfil-e-salas.md))
+
+- [ ] Doc de perfil `users/{uid}` + @handle (`handles/{handle}`) para contas Google
+- [ ] Biblioteca de curtidas espelhada no `recordSwipe` (`users/{uid}/library`)
+- [ ] "♥ Quero ver" fora de sala (detalhe do título / busca)
+- [ ] Traço de preferência incremental (`users/{uid}/taste/{mediaType}`) + cartão combinado (filmes + séries) no perfil público
+- [ ] Backfill dos swipes antigos para biblioteca e traço
+- [ ] Ordenação do deck por afinidade, opcional por sala (`deckOrder`: personalizado / modo descoberta) + filtros sugeridos na criação
+- [ ] Painel de salas: nome, status, badge de matches novos, fixar/arquivar/sair, renomear/encerrar/remover membro
+
+## Fase 7 — Conexões, duplas e grupos fixos ([proposta 02](./propostas/02-conexoes-e-duplas.md))
+
+- [ ] Follow unilateral (modelo Instagram)/unfollow/bloqueio (`following`/`followers`/`blocked`) + perfil público `/u/[handle]`
+- [ ] "Pessoas das suas salas" como sugestão de conexão
+- [ ] Sala da dupla automática no follow mútuo (`kind: 'duo'`, id determinístico)
+- [ ] Semeadura de matches pela interseção das bibliotecas (opção B: `get` pontual)
+- [ ] Sincronização contínua de likes de outras salas para a dupla
+- [ ] Grupos fixos (`kind: 'crew'`, 3–8 membros): convite entre conexões mútuas, semeadura por pares mútuos com critério 2+ curtidas, sincronização contínua
+- [ ] Tela global de matches pendentes
+- [ ] Sugestões "Para assistir juntos" (duplas e grupos) + score de compatibilidade
+- [ ] _Standby (plano Blaze)_: interseção privada via Function (opção A), push de novo match/seguidor
+
+## Fase 8 — Assistidos e reviews ([proposta 03](./propostas/03-assistidos-e-reviews.md))
+
+- [ ] Diário de assistidos por usuário (`users/{uid}/watched`) + "Já vi" no deck e no detalhe
+- [ ] Assistidos fora do deck (opção por sala para incluir)
+- [ ] Review com estrelas (0,5–5) e comentário com spoiler
+- [ ] Review em conjunto na sala com notas reveladas juntas + comentários no match
+- [ ] Notas alimentando o traço de preferência
+- [ ] "O que suas conexões acharam" no detalhe do título
+- [ ] Nota pública agregada (`titles/{key}`, requer Function) + denúncia de review
+
 ## Decisões tomadas (ver produto.md)
 
 - Match = **2+ likes** de participantes distintos
 - Votos **ocultos** até o match
 - Salas de **sessão única** ou **contínuas**; cada sala é **só filmes ou só séries**
 - **Onde assistir** (streaming) incluso via TMDB watch providers
+- **Plano Blaze em standby**: o que depende de Cloud Functions (match antirruído, push, interseção privada, nota pública agregada) fica para depois

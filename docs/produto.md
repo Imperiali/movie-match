@@ -44,6 +44,14 @@ App para grupos (casais, amigos, família) escolherem um filme juntos sem a inte
 
 `Abrir link / digitar código → Informar apelido → Swipe → Matches`
 
+## Próximas evoluções (propostas)
+
+Em discussão — ver [propostas/](./propostas/README.md):
+
+- **Perfil, biblioteca e gestão de salas** — curtidas guardadas entre salas, traço de preferência de filmes/séries e painel de salas.
+- **Conexões e duplas** — follow entre usuários; follow mútuo cria a sala da dupla já com os títulos que ambos curtiram, lista de matches e sugestões para assistir juntos.
+- **Assistidos e reviews** — diário de assistidos, nota em estrelas e comentários, inclusive avaliação conjunta na sala.
+
 ## Perguntas abertas
 
-Nenhuma pendente — decisões de produto fechadas.
+Nenhuma pendente para o escopo atual. As perguntas das propostas estão em cada documento de [propostas/](./propostas/README.md).

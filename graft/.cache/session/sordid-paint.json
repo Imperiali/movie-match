@@ -1,0 +1,9 @@
+{
+  "lastQuery": "[01-perfil-e-salas.md](file:///Users/igor.imperiali/Projects/Pessoal/movie-match/docs/propostas/01-perfil-e-salas.md) \n## Perguntas em aberto\n\n1. O traço deve ser visível para outras pessoas (perfil público) ou só para o dono e como base de compatibilidade?\nVisivel para outras pessoas\n\n2. A ordenação por afinidade deve ser opcional por sala (\"modo descoberta\" sem personalização)?\nSim\n\n3. Separar perfis \\`movie\\`/\\`tv\\` é suficiente ou vale também um perfil combinado para exibição?\nCombinado para exibição",
+  "perAgentQuery": {},
+  "graftReads": 0,
+  "sourceReads": 0,
+  "savedTokens": 0,
+  "injectedPointers": [],
+  "nudges": 0
+}

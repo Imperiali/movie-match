@@ -1,0 +1,9 @@
+{
+  "lastQuery": "[03-assistidos-e-reviews.md](file:///Users/igor.imperiali/Projects/Pessoal/movie-match/docs/propostas/03-assistidos-e-reviews.md) \n\n## Perguntas em aberto\n\n1. Escala de 5 estrelas com meia estrela ou 1–10? A proposta assume 0,5–5 (padrão Letterboxd, familiar).\nPode ser 5 estrelas com meia estrela\n\n2. Comentários em match: thread aberta ou só um comentário por pessoa?\nThread aberta\n\n3. Importação de histórico de outros serviços (Letterboxd CSV, Trakt) — vale a pena para popular o traço de quem chega?\nPode ser interessante, vamos mapear essa possibilidade",
+  "perAgentQuery": {},
+  "graftReads": 0,
+  "sourceReads": 0,
+  "savedTokens": 0,
+  "injectedPointers": [],
+  "nudges": 0
+}

@@ -1,0 +1,9 @@
+{
+  "lastQuery": "[02-conexoes-e-duplas.md](file:///Users/igor.imperiali/Projects/Pessoal/movie-match/docs/propostas/02-conexoes-e-duplas.md) \n\n## Perguntas em aberto\n\n1. Seguir deve ser unilateral (modelo Instagram) ou exigir pedido/aceite? A proposta assume unilateral com efeitos só no mútuo.\nUnilateral modelo instagram\n\n2. Grupos fixos (3+ pessoas) com a mesma lógica de semeadura? A proposta limita a duplas para manter a regra de interseção simples; grupos poderiam usar \"2+ curtidas da biblioteca\" como já é o critério de match.\nSim\n\n3. Aceitamos migrar para o plano Blaze para ter Functions (interseção privada, notificações push, match antirruído)? É a principal decisão de viabilidade desta proposta.\nAinda não, tudo que depender do plano Blaze ficará em standby por enquanto",
+  "perAgentQuery": {},
+  "graftReads": 0,
+  "sourceReads": 0,
+  "savedTokens": 0,
+  "injectedPointers": [],
+  "nudges": 0
+}
