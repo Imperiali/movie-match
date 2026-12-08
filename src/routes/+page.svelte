@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createRoom, getMyRooms, joinRoomByCode } from '#lib/firebase/rooms';
-	import type { UserRoom } from '#lib/firebase/rooms';
+	import { getLocalRooms } from '#lib/localRooms';
 	import { signInWithGoogle, user } from '#lib/firebase/auth';
 	import { genres, streamingProviders } from '#lib/tmdb/client';
 	import type { TmdbGenre, TmdbWatchProvider } from '#lib/tmdb/types';
@@ -23,14 +23,34 @@
 	let selectedProviders = $state<number[]>([]);
 	let minYear = $state('');
 	let minRating = $state('');
-	let myRooms = $state<(UserRoom & { roomId: string })[]>([]);
+	interface ListedRoom {
+		roomId: string;
+		code: string;
+		mediaType: string;
+	}
+	let myRooms = $state<ListedRoom[]>([]);
 
 	onMount(() => {
 		loadCatalogs();
+		// Histórico local aparece imediatamente; Firestore complementa/funde
+		const local = getLocalRooms().map((r) => ({
+			roomId: r.roomId,
+			code: r.code,
+			mediaType: r.mediaType
+		}));
+		if (local.length) myRooms = local;
 	});
 
 	$effect(() => {
-		if ($user) void getMyRooms().then((r) => (myRooms = r));
+		if (!$user) return;
+		void getMyRooms().then((remote) => {
+			const seen = new Set(myRooms.map((r) => r.roomId));
+			for (const r of remote) {
+				if (!seen.has(r.roomId)) {
+					myRooms.push({ roomId: r.roomId, code: r.code, mediaType: r.mediaType });
+				}
+			}
+		});
 	});
 
 	function loadCatalogs() {

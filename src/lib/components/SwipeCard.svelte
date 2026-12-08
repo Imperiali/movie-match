@@ -6,10 +6,12 @@
 	let {
 		title,
 		top = false,
+		depth = 0,
 		onSwipe
 	}: {
 		title: TmdbTitle;
 		top?: boolean;
+		depth?: number;
 		onSwipe?: (direction: SwipeDirection) => void;
 	} = $props();
 
@@ -77,7 +79,9 @@
 	class:top
 	class:dragging
 	class:leaving={!!leaving}
-	style="transform: translate({x}px, {y}px) rotate({rotation}deg)"
+	style="z-index: {10 - depth}; transform: {top
+		? `translate(${x}px, ${y}px) rotate(${rotation}deg)`
+		: 'scale(0.96) translateY(10px)'}"
 	onpointerdown={onPointerDown}
 	onpointermove={onPointerMove}
 	onpointerup={onPointerUp}
@@ -121,9 +125,6 @@
 		touch-action: none;
 		user-select: none;
 		transition: transform 0.22s ease-out;
-	}
-	.card:not(.top) {
-		transform: scale(0.96) translateY(10px);
 	}
 	.card.dragging {
 		transition: none;

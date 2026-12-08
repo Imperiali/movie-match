@@ -34,6 +34,7 @@
 			<SwipeCard
 				{title}
 				top={i === 0}
+				depth={i}
 				onSwipe={i === 0 ? (dir: SwipeDirection) => handleSwipe(dir, title.id) : undefined}
 			/>
 		{/each}

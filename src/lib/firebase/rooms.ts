@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './app';
 import { ensureSignedIn } from './auth';
+import { rememberRoom } from '#lib/localRooms';
 import type { Member, Room } from '#lib/types';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem I/O/0/1 ambíguos
@@ -66,6 +67,12 @@ export async function createRoom(options: {
 	});
 
 	await joinRoom(roomRef.id, options.nickname);
+	rememberRoom({
+		roomId: roomRef.id,
+		code,
+		mediaType: options.mediaType,
+		nickname: options.nickname
+	});
 	return { roomId: roomRef.id, code };
 }
 
@@ -79,7 +86,8 @@ export async function joinRoomByCode(
 	const data = room.data() as Room;
 	if (data.status !== 'open' || isExpired(data)) throw new Error('Essa sala já foi encerrada');
 	await joinRoom(room.id, nickname);
-	return { roomId: room.id, code: (room.data() as Room).code };
+	rememberRoom({ roomId: room.id, code: data.code, mediaType: data.mediaType, nickname });
+	return { roomId: room.id, code: data.code };
 }
 
 async function joinRoom(roomId: string, nickname: string): Promise<void> {
