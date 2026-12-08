@@ -18,7 +18,7 @@ export default defineConfig(
 	{
 		languageOptions: {
 			parserOptions: {
-				projectService: { allowDefaultProject: ['*.mjs'] }
+				projectService: { allowDefaultProject: ['*.mjs', 'scripts/*.mjs'] }
 			},
 			globals: { ...globals.browser, ...globals.node }
 		},
@@ -39,8 +39,8 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		// Scripts utilitários de build ficam fora do type-check estrito
+		files: ['scripts/**'],
+		...ts.configs.disableTypeChecked
 	}
 );

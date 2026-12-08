@@ -8,7 +8,8 @@
 		onSwipe,
 		onUndo,
 		canUndo = false,
-		onNeedMore
+		onNeedMore,
+		onInfo
 	}: {
 		deck: TmdbTitle[];
 		onSwipe: (title: TmdbTitle, direction: SwipeDirection) => void;
@@ -16,6 +17,7 @@
 		onUndo?: () => void;
 		canUndo?: boolean;
 		onNeedMore?: () => void;
+		onInfo?: (title: TmdbTitle) => void;
 	} = $props();
 
 	function handleSwipe(direction: SwipeDirection, id: number) {
@@ -57,6 +59,14 @@
 		</button>
 		<button class="undo" onclick={() => onUndo?.()} aria-label="Desfazer" disabled={!canUndo}>
 			↩
+		</button>
+		<button
+			class="info"
+			onclick={() => deck[0] && onInfo?.(deck[0])}
+			aria-label="Detalhes"
+			disabled={!deck.length || !onInfo}
+		>
+			ⓘ
 		</button>
 		<button
 			class="super"
@@ -125,6 +135,13 @@
 	.actions .like {
 		color: #4ade80;
 		border-color: #4ade80;
+	}
+	.actions .info {
+		color: #9ca3af;
+		border-color: #9ca3af;
+		width: 2.8rem;
+		height: 2.8rem;
+		font-size: 1.1rem;
 	}
 	.actions .super {
 		color: #60a5fa;

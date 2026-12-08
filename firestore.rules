@@ -7,6 +7,11 @@ service cloud.firestore {
 				&& exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
 		}
 
+		function isCreator(roomId) {
+			return request.auth != null
+				&& get(/databases/$(database)/documents/rooms/$(roomId)).data.createdBy == request.auth.uid;
+		}
+
 		function swipeUid() {
 			return request.resource.data.uid;
 		}
@@ -20,7 +25,13 @@ service cloud.firestore {
 			// TODO: restringir read a membros quando o lookup por código for via Function.
 			allow read: if request.auth != null;
 			allow create: if request.auth != null;
-			allow update: if isMember(roomId);
+			// Membros atualizam campos operacionais (status, lastActivityAt).
+			// Campos estruturais (filtros, modo, reciclagem) só o criador.
+			allow update: if isMember(roomId)
+				&& (!request.resource.data.diff(resource.data)
+						.affectedKeys()
+						.hasAny(['filters', 'recycleAfterDays', 'mode', 'mediaType', 'matchRule', 'code', 'createdBy'])
+					|| isCreator(roomId));
 			allow delete: if false;
 
 			match /members/{uid} {

@@ -3,13 +3,15 @@ import {
 	doc,
 	getDoc,
 	getDocs,
+	onSnapshot,
 	orderBy,
 	query,
 	setDoc,
 	serverTimestamp,
 	updateDoc,
 	where,
-	type Timestamp
+	type Timestamp,
+	type Unsubscribe
 } from 'firebase/firestore';
 import { db } from './app';
 import { ensureSignedIn } from './auth';
@@ -135,6 +137,14 @@ export async function getRoom(roomId: string): Promise<Room | null> {
 	return snapshot.data() as Room;
 }
 
+/** Acompanha a sala em tempo real — mudanças do host chegam a todos os membros. */
+export function subscribeRoom(roomId: string, callback: (room: Room | null) => void): Unsubscribe {
+	return onSnapshot(doc(db, 'rooms', roomId), (snapshot) => {
+		// 'estimate' evita lastActivityAt nulo enquanto o serverTimestamp local está pendente
+		callback(snapshot.exists() ? (snapshot.data({ serverTimestamps: 'estimate' }) as Room) : null);
+	});
+}
+
 export const SINGLE_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
 
 /** Sala de sessão única expirada por inatividade? */
@@ -145,6 +155,18 @@ export function isExpired(room: Room): boolean {
 
 export async function updateRecycleDays(roomId: string, days: number): Promise<void> {
 	await updateDoc(doc(db, 'rooms', roomId), { recycleAfterDays: days });
+}
+
+/** Atualiza filtros e reciclagem — só o criador (ver firestore.rules). */
+export async function updateRoomSettings(
+	roomId: string,
+	settings: { filters: Room['filters']; recycleAfterDays: number }
+): Promise<void> {
+	await updateDoc(doc(db, 'rooms', roomId), {
+		filters: settings.filters,
+		recycleAfterDays: settings.recycleAfterDays,
+		lastActivityAt: serverTimestamp()
+	});
 }
 
 export async function finishRoom(roomId: string): Promise<void> {

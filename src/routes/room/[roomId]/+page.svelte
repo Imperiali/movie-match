@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { finishRoom, getRoom, isExpired, updateRecycleDays } from '#lib/firebase/rooms';
+	import { finishRoom, getRoom, isExpired, subscribeRoom } from '#lib/firebase/rooms';
 	import {
 		getMySwipes,
 		leaveRoom,
@@ -22,6 +22,8 @@
 	import type { Member, Room, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
 	import SwipeDeck from '#lib/components/SwipeDeck.svelte';
 	import MatchList from '#lib/components/MatchList.svelte';
+	import RoomSettings from '#lib/components/RoomSettings.svelte';
+	import TitleModal from '#lib/components/TitleModal.svelte';
 
 	const roomId = page.params.roomId ?? '';
 
@@ -40,6 +42,8 @@
 
 	let nextPage = 1;
 	let nextReleasePage = 1;
+	// Incrementa a cada reset da pilha para descartar buscas em andamento com filtros antigos
+	let deckGeneration = 0;
 	const swiped = new SvelteMap<number, { direction: SwipeDirection; createdAtMillis: number }>();
 
 	function isEligible(id: number): boolean {
@@ -55,6 +59,7 @@
 	async function loadMore() {
 		if (!room || loadingMore) return;
 		loadingMore = true;
+		const generation = deckGeneration;
 		try {
 			const found: TmdbTitle[] = [];
 			// Busca até encher a pilha ou esgotar páginas razoáveis
@@ -86,9 +91,10 @@
 					}
 				}
 			}
+			if (generation !== deckGeneration) return;
 			deck = [...deck, ...found];
 		} finally {
-			loadingMore = false;
+			if (generation === deckGeneration) loadingMore = false;
 		}
 	}
 
@@ -164,17 +170,39 @@
 		if (room) room.status = 'finished';
 	}
 
-	let recycleDays = $state(30);
-	async function saveRecycleDays() {
-		if (!room || !Number.isFinite(recycleDays) || recycleDays < 1) return;
-		await updateRecycleDays(roomId, Math.floor(recycleDays));
-		room.recycleAfterDays = Math.floor(recycleDays);
+	let showSettings = $state(false);
+	let detailTitle = $state<TmdbTitle | null>(null);
+
+	function resetDeck() {
+		deckGeneration++;
+		deck = [];
+		nextPage = 1;
+		nextReleasePage = 1;
+		loadingMore = false;
+		void loadMore();
+	}
+
+	function onRoomUpdate(next: Room | null) {
+		if (!next || !room) return;
+		const settingsChanged =
+			JSON.stringify(next.filters) !== JSON.stringify(room.filters) ||
+			next.recycleAfterDays !== room.recycleAfterDays;
+		room = next;
+		if (settingsChanged) {
+			// Recarrega a pilha com os novos filtros/reciclagem definidos pelo host
+			resetDeck();
+			if (!isCreator) {
+				toast = 'O host atualizou as configurações da sala';
+				setTimeout(() => (toast = ''), 4000);
+			}
+		}
 	}
 
 	onMount(() => {
 		let unsubMatches: (() => void) | undefined;
 		let unsubMembers: (() => void) | undefined;
 		let unsubSuper: (() => void) | undefined;
+		let unsubRoom: (() => void) | undefined;
 		// Presença: heartbeat a cada 60s; o indicador usa lastSeenAt < 3min
 		const heartbeat = setInterval(() => void touchMember(roomId, true), 60_000);
 		void (async () => {
@@ -184,7 +212,6 @@
 				loading = false;
 				return;
 			}
-			recycleDays = room.recycleAfterDays ?? 30;
 			if (isExpired(room)) {
 				await finishRoom(roomId);
 				room.status = 'finished';
@@ -198,6 +225,7 @@
 			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
 			unsubMembers = subscribeMembers(roomId, onMembers);
 			unsubSuper = subscribeSuperLikes(roomId, (l) => (superLikes = l));
+			unsubRoom = subscribeRoom(roomId, onRoomUpdate);
 			await touchMember(roomId, true);
 			loading = false;
 			await loadMore();
@@ -207,6 +235,7 @@
 			unsubMatches?.();
 			unsubMembers?.();
 			unsubSuper?.();
+			unsubRoom?.();
 		};
 	});
 </script>
@@ -217,7 +246,10 @@
 
 <main>
 	{#if loading}
-		<p class="center">Carregando sala…</p>
+		<div class="skeleton-card" aria-label="Carregando"></div>
+		<div class="skeleton-actions" aria-hidden="true">
+			<span></span><span></span><span></span><span></span>
+		</div>
 	{:else if notFound}
 		<h1>Sala não encontrada</h1>
 		<a href={resolve('/')}>Voltar para o início</a>
@@ -278,6 +310,7 @@
 			onUndo={handleUndo}
 			canUndo={lastSwipe !== null}
 			onNeedMore={loadMore}
+			onInfo={(t: TmdbTitle) => (detailTitle = t)}
 		/>
 
 		<MatchList
@@ -287,26 +320,27 @@
 			onMarkWatched={(id: number) => void markWatched(roomId, id)}
 		/>
 
-		{#if isCreator && room.mode === 'continuous'}
-			<label class="recycle">
-				Rejeitados voltam à pilha após
-				<input
-					type="number"
-					min="1"
-					max="365"
-					bind:value={recycleDays}
-					onchange={() => void saveRecycleDays()}
-				/>
-				dias
-			</label>
-		{/if}
-
 		<footer>
 			<button class="ghost" onclick={handleLeave}>Sair da sala</button>
 			{#if isCreator}
+				<button class="ghost" onclick={() => (showSettings = true)}>Configurar sala</button>
 				<button class="ghost danger" onclick={handleFinish}>Encerrar sala</button>
 			{/if}
 		</footer>
+	{/if}
+
+	{#if showSettings && room}
+		<RoomSettings {room} {roomId} onsaved={() => (showSettings = false)} />
+	{/if}
+
+	{#if detailTitle && room}
+		<TitleModal
+			mediaType={room.mediaType}
+			movieId={detailTitle.id}
+			title={detailTitle.title ?? detailTitle.name ?? ''}
+			posterPath={detailTitle.poster_path ?? ''}
+			onclose={() => (detailTitle = null)}
+		/>
 	{/if}
 </main>
 
@@ -321,10 +355,6 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 1.25rem;
-	}
-	.center {
-		text-align: center;
-		margin-top: 3rem;
 	}
 	header {
 		text-align: center;
@@ -418,17 +448,28 @@
 		border-color: #e50914;
 		color: #e50914;
 	}
-	.recycle {
-		font-size: 0.8rem;
-		color: #888;
+	.skeleton-card {
+		width: min(90vw, 22rem);
+		aspect-ratio: 2 / 3;
+		border-radius: 1rem;
+		background: linear-gradient(100deg, #1c1c1c 40%, #262626 50%, #1c1c1c 60%);
+		background-size: 200% 100%;
+		animation: shimmer 1.4s infinite;
 	}
-	.recycle input {
-		width: 4rem;
-		padding: 0.25rem;
-		border: 1px solid #444;
-		border-radius: 0.4rem;
+	.skeleton-actions {
+		display: flex;
+		gap: 1.5rem;
+	}
+	.skeleton-actions span {
+		width: 3.5rem;
+		height: 3.5rem;
+		border-radius: 50%;
 		background: #1c1c1c;
-		color: #eee;
-		text-align: center;
+		animation: shimmer 1.4s infinite;
+	}
+	@keyframes shimmer {
+		to {
+			background-position: -200% 0;
+		}
 	}
 </style>

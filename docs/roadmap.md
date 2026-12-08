@@ -41,7 +41,10 @@
 - [x] Super-like (swipe pra cima / botão ★)
 - [x] Presença no lobby (heartbeat `lastSeenAt`, indicador online)
 - [x] Detalhe do título ao clicar no match (modal com sinopse, gêneros, providers)
-- [ ] Filtros editáveis após a criação da sala
+- [x] Filtros editáveis após a criação da sala (só o criador — travado nas rules)
+- [x] Detalhe do título no deck antes de votar (botão ⓘ)
+- [x] Preview OG do link de convite (meta tags no app.html)
+- [x] Skeleton de loading do deck
 
 ## Fase 5 — Robustez
 

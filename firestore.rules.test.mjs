@@ -11,26 +11,29 @@ import {
 	getDocs,
 	getFirestore,
 	query,
+	serverTimestamp,
 	setDoc,
+	updateDoc,
 	where
 } from 'firebase/firestore';
 
+/** @type {import('firebase/app').FirebaseApp[]} */
+const apps = [];
+async function client() {
+	const app = initializeApp(
+		{ projectId: 'movie-match-web', apiKey: 'emulator-only' },
+		`rules-test-${crypto.randomUUID()}`
+	);
+	apps.push(app);
+	const auth = getAuth(app);
+	connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+	const db = getFirestore(app);
+	connectFirestoreEmulator(db, '127.0.0.1', 8180);
+	const { user } = await signInAnonymously(auth);
+	return { db, uid: user.uid };
+}
+
 void test('swipe rules allow own history and dislike undo without exposing other votes', async () => {
-	/** @type {import('firebase/app').FirebaseApp[]} */
-	const apps = [];
-	async function client() {
-		const app = initializeApp(
-			{ projectId: 'movie-match-web', apiKey: 'emulator-only' },
-			`rules-test-${crypto.randomUUID()}`
-		);
-		apps.push(app);
-		const auth = getAuth(app);
-		connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-		const db = getFirestore(app);
-		connectFirestoreEmulator(db, '127.0.0.1', 8180);
-		const { user } = await signInAnonymously(auth);
-		return { db, uid: user.uid };
-	}
 	try {
 		const owner = await client();
 		const other = await client();
@@ -73,6 +76,42 @@ void test('swipe rules allow own history and dislike undo without exposing other
 			[like.id]
 		);
 	} finally {
-		await Promise.all(apps.map((app) => deleteApp(app)));
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});
+
+void test('room settings are host-only while members can update operational fields', async () => {
+	try {
+		const host = await client();
+		const guest = await client();
+		const roomId = `rules-test-${crypto.randomUUID()}`;
+		await setDoc(doc(host.db, 'rooms', roomId), {
+			createdBy: host.uid,
+			status: 'open',
+			mode: 'continuous',
+			mediaType: 'movie',
+			matchRule: 'two',
+			recycleAfterDays: 30,
+			filters: { genres: [] }
+		});
+		await setDoc(doc(host.db, 'rooms', roomId, 'members', host.uid), { isActive: true });
+		await setDoc(doc(guest.db, 'rooms', roomId, 'members', guest.uid), { isActive: true });
+		const room = doc(host.db, 'rooms', roomId);
+		await updateDoc(room, { filters: { genres: [28] }, recycleAfterDays: 10 });
+		await assert.rejects(updateDoc(doc(guest.db, 'rooms', roomId), { filters: { genres: [35] } }), {
+			code: 'permission-denied'
+		});
+		await assert.rejects(updateDoc(doc(guest.db, 'rooms', roomId), { recycleAfterDays: 5 }), {
+			code: 'permission-denied'
+		});
+		await assert.rejects(updateDoc(doc(guest.db, 'rooms', roomId), { matchRule: 'all' }), {
+			code: 'permission-denied'
+		});
+		await updateDoc(doc(guest.db, 'rooms', roomId), { lastActivityAt: serverTimestamp() });
+		const snapshot = await getDoc(doc(guest.db, 'rooms', roomId));
+		assert.deepEqual(snapshot.data().filters, { genres: [28] });
+		assert.equal(snapshot.data().recycleAfterDays, 10);
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
 	}
 });
