@@ -43,6 +43,14 @@
 - [x] Detalhe do título ao clicar no match (modal com sinopse, gêneros, providers)
 - [ ] Filtros editáveis após a criação da sala
 
+## Fase 5 — Robustez
+
+- [x] CI no GitHub Actions (check + lint + build; deploy de rules via secret)
+- [x] Ícones reais do app (`scripts/gen-icons.mjs` — reproduzível)
+- [ ] Ampliar testes de rules no emulador
+- [ ] Code-splitting do Firebase (chunk ~640kB)
+- [ ] App Check
+
 ## Decisões tomadas (ver produto.md)
 
 - Match = **2+ likes** de participantes distintos

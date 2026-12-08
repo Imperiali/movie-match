@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check
+      - run: npm run lint
+      - run: npm run build
+        env:
+          # placeholders — o build só embute os valores, não valida
+          PUBLIC_FIREBASE_API_KEY: ci
+          PUBLIC_FIREBASE_AUTH_DOMAIN: ci
+          PUBLIC_FIREBASE_PROJECT_ID: ci
+          PUBLIC_FIREBASE_STORAGE_BUCKET: ci
+          PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ci
+          PUBLIC_FIREBASE_APP_ID: ci
+          PUBLIC_TMDB_API_KEY: ci
+
+  deploy-rules:
+    # Publica rules/índices quando mudam no main. Requer secret FIREBASE_TOKEN
+    # (gerar com `firebase login:ci`) ou migrar para Workload Identity.
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git diff --name-only ${{ github.event.before }} HEAD -- firestore.rules firestore.indexes.json firebase.json \
+            | grep -q . || { echo 'sem mudança de rules'; exit 0; }
+      - uses: w9jds/firebase-action@v15.1.0
+        with:
+          args: deploy --only firestore:rules,firestore:indexes --project movie-match-web
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
