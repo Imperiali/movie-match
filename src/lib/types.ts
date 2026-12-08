@@ -29,6 +29,7 @@ export interface Member {
 	nickname: string;
 	joinedAt: Timestamp;
 	isActive: boolean;
+	lastSeenAt?: Timestamp;
 }
 
 export interface Swipe {
@@ -36,6 +37,8 @@ export interface Swipe {
 	movieId: number;
 	direction: SwipeDirection;
 	createdAt: Timestamp;
+	title?: string; // denormalizado p/ exibir super-likes
+	posterPath?: string;
 }
 
 export interface WatchProvider {

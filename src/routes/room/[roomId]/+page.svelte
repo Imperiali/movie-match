@@ -11,13 +11,15 @@
 		recordSwipe,
 		subscribeMatches,
 		subscribeMembers,
+		subscribeSuperLikes,
+		touchMember,
 		undoSwipe
 	} from '#lib/firebase/votes';
 	import { auth } from '#lib/firebase/app';
 	import { goto } from '$app/navigation';
 	import { discover } from '#lib/tmdb/client';
 	import type { TmdbTitle } from '#lib/tmdb/types';
-	import type { Member, Room, RoomMatch, SwipeDirection } from '#lib/types';
+	import type { Member, Room, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
 	import SwipeDeck from '#lib/components/SwipeDeck.svelte';
 	import MatchList from '#lib/components/MatchList.svelte';
 
@@ -26,6 +28,7 @@
 	let room = $state<Room | null>(null);
 	let members = $state<(Member & { uid: string })[]>([]);
 	let matches = $state<RoomMatch[]>([]);
+	let superLikes = $state<(Swipe & { swipeId: string })[]>([]);
 	let deck = $state<TmdbTitle[]>([]);
 	let loading = $state(true);
 	let loadingMore = $state(false);
@@ -121,12 +124,22 @@
 	let copied = $state(false);
 	async function copyCode() {
 		if (!room) return;
-		await navigator.clipboard.writeText(room.code);
+		const link = `${location.origin}/join/${room.code}`;
+		await navigator.clipboard.writeText(link);
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
 	}
 
+	const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+	function isOnline(m: Member): boolean {
+		const seen = m.lastSeenAt?.toMillis?.();
+		return m.isActive && !!seen && Date.now() - seen < ONLINE_WINDOW_MS;
+	}
+
 	const finished = $derived(room !== null && (room.status === 'finished' || isExpired(room)));
+	const visibleSuperLikes = $derived(
+		superLikes.filter((s) => !matches.some((m) => m.movieId === s.movieId))
+	);
 	const isCreator = $derived(room?.createdBy === auth.currentUser?.uid);
 
 	function onMembers(list: (Member & { uid: string })[]) {
@@ -161,6 +174,9 @@
 	onMount(() => {
 		let unsubMatches: (() => void) | undefined;
 		let unsubMembers: (() => void) | undefined;
+		let unsubSuper: (() => void) | undefined;
+		// Presença: heartbeat a cada 60s; o indicador usa lastSeenAt < 3min
+		const heartbeat = setInterval(() => void touchMember(roomId, true), 60_000);
 		void (async () => {
 			room = await getRoom(roomId);
 			if (!room) {
@@ -181,12 +197,16 @@
 			}
 			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
 			unsubMembers = subscribeMembers(roomId, onMembers);
+			unsubSuper = subscribeSuperLikes(roomId, (l) => (superLikes = l));
+			await touchMember(roomId, true);
 			loading = false;
 			await loadMore();
 		})();
 		return () => {
+			clearInterval(heartbeat);
 			unsubMatches?.();
 			unsubMembers?.();
+			unsubSuper?.();
 		};
 	});
 </script>
@@ -205,7 +225,12 @@
 		<div class="finished">
 			<h1>Sala encerrada</h1>
 			<p>Essa sessão expirou ou foi encerrada.</p>
-			<MatchList {matches} {members} onMarkWatched={(id: number) => void markWatched(roomId, id)} />
+			<MatchList
+				{matches}
+				{members}
+				mediaType={room?.mediaType ?? 'movie'}
+				onMarkWatched={(id: number) => void markWatched(roomId, id)}
+			/>
 			<a href={resolve('/')}>Voltar para o início</a>
 		</div>
 	{:else if room}
@@ -220,15 +245,31 @@
 				</button>
 			</div>
 			<p class="members">
-				{members
-					.filter((m) => m.isActive)
-					.map((m) => m.nickname)
-					.join(' · ')}
+				{#each members.filter((m) => m.isActive) as m (m.uid)}
+					<span class="member" class:online={isOnline(m)}>{m.nickname}</span>
+				{/each}
 			</p>
 		</header>
 
 		{#if toast}
 			<div class="toast">{toast}</div>
+		{/if}
+
+		{#if visibleSuperLikes.length}
+			<ul class="super-likes">
+				{#each visibleSuperLikes as s (s.swipeId)}
+					<li>
+						★
+						<strong>{members.find((m) => m.uid === s.uid)?.nickname ?? 'Alguém'}</strong>
+						amou
+						{#if s.title}
+							<em>{s.title}</em>
+						{:else}
+							esse título
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		{/if}
 
 		<SwipeDeck
@@ -239,7 +280,12 @@
 			onNeedMore={loadMore}
 		/>
 
-		<MatchList {matches} {members} onMarkWatched={(id: number) => void markWatched(roomId, id)} />
+		<MatchList
+			{matches}
+			{members}
+			mediaType={room.mediaType}
+			onMarkWatched={(id: number) => void markWatched(roomId, id)}
+		/>
 
 		{#if isCreator && room.mode === 'continuous'}
 			<label class="recycle">
@@ -302,6 +348,39 @@
 		color: #888;
 		font-size: 0.85rem;
 		margin: 0.4rem 0 0;
+		display: flex;
+		gap: 0.75rem;
+		justify-content: center;
+		flex-wrap: wrap;
+	}
+	.member::before {
+		content: '●';
+		color: #555;
+		margin-right: 0.25rem;
+		font-size: 0.7rem;
+		vertical-align: middle;
+	}
+	.member.online::before {
+		color: #4ade80;
+	}
+	.super-likes {
+		list-style: none;
+		padding: 0.6rem 1rem;
+		margin: 0;
+		width: 100%;
+		background: rgba(96, 165, 250, 0.08);
+		border: 1px solid rgba(96, 165, 250, 0.3);
+		border-radius: 0.75rem;
+		color: #93c5fd;
+		font-size: 0.85rem;
+	}
+	.super-likes li + li {
+		margin-top: 0.25rem;
+	}
+	.super-likes em {
+		color: #eee;
+		font-style: normal;
+		font-weight: 600;
 	}
 	.toast {
 		position: fixed;

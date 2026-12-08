@@ -59,6 +59,14 @@
 			↩
 		</button>
 		<button
+			class="super"
+			onclick={() => deck[0] && handleSwipe('up', deck[0].id)}
+			aria-label="Amo"
+			disabled={!deck.length}
+		>
+			★
+		</button>
+		<button
 			class="like"
 			onclick={() => deck[0] && handleSwipe('right', deck[0].id)}
 			aria-label="Quero"
@@ -117,6 +125,13 @@
 	.actions .like {
 		color: #4ade80;
 		border-color: #4ade80;
+	}
+	.actions .super {
+		color: #60a5fa;
+		border-color: #60a5fa;
+		width: 2.8rem;
+		height: 2.8rem;
+		font-size: 1.1rem;
 	}
 	.empty button {
 		padding: 0.6rem 1.2rem;

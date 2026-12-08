@@ -34,6 +34,13 @@ export interface TmdbWatchProvider {
 	display_priority: number;
 }
 
+export interface TmdbDetails extends Omit<TmdbTitle, 'genre_ids'> {
+	genres: TmdbGenre[];
+	tagline?: string;
+	runtime?: number;
+	number_of_seasons?: number;
+}
+
 export interface TmdbWatchProvidersResult {
 	results: Record<
 		string,

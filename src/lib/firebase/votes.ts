@@ -64,6 +64,8 @@ export async function recordSwipe(
 			uid,
 			movieId,
 			direction,
+			title: meta.title,
+			posterPath: meta.posterPath,
 			createdAt: serverTimestamp()
 		});
 
@@ -130,6 +132,17 @@ export async function getMySwipes(roomId: string): Promise<MySwipe[]> {
 	});
 }
 
+/** Super-likes de todos os membros (único voto público — ver produto.md). */
+export function subscribeSuperLikes(
+	roomId: string,
+	callback: (likes: (Swipe & { swipeId: string })[]) => void
+): Unsubscribe {
+	const q = query(collection(db, 'rooms', roomId, 'swipes'), where('direction', '==', 'up'));
+	return onSnapshot(q, (snapshot) => {
+		callback(snapshot.docs.map((d) => ({ swipeId: d.id, ...(d.data() as Swipe) })));
+	});
+}
+
 export function subscribeMatches(
 	roomId: string,
 	callback: (matches: RoomMatch[]) => void
@@ -154,6 +167,16 @@ export async function markWatched(roomId: string, movieId: number): Promise<void
 		watched: true,
 		watchedAt: serverTimestamp()
 	});
+}
+
+/** Atualiza a presença do usuário na sala (heartbeat + entrada). */
+export async function touchMember(roomId: string, active = true): Promise<void> {
+	const { uid } = await ensureSignedIn();
+	await setDoc(
+		doc(db, 'rooms', roomId, 'members', uid),
+		{ isActive: active, lastSeenAt: serverTimestamp() },
+		{ merge: true }
+	);
 }
 
 export async function leaveRoom(roomId: string): Promise<void> {

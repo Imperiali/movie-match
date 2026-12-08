@@ -29,8 +29,11 @@ service cloud.firestore {
 			}
 
 			match /swipes/{swipeId} {
-				// Cada membro lê apenas os próprios votos — ocultos até dar match.
-				allow read: if request.auth != null && request.auth.uid == resource.data.uid;
+				// Cada membro lê os próprios votos — ocultos até dar match.
+				// Exceção: super-likes ('up') são visíveis a todos os membros.
+				allow read: if request.auth != null
+					&& (request.auth.uid == resource.data.uid
+						|| (isMember(roomId) && resource.data.direction == 'up'));
 				allow create: if request.auth.uid == swipeUid() && isMember(roomId);
 				// Re-swipe em título já votado sobrescreve o próprio voto (tally deduplica por uid).
 				allow update: if request.auth.uid == swipeUid() && isMember(roomId);

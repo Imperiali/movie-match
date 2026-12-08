@@ -2,6 +2,7 @@ import { PUBLIC_TMDB_API_KEY } from '$app/env/public';
 import type { MediaType } from '#lib/types';
 import type {
 	DiscoverFilters,
+	TmdbDetails,
 	TmdbGenre,
 	TmdbPage,
 	TmdbTitle,
@@ -69,6 +70,10 @@ export function watchProviders(mediaType: MediaType, id: number): Promise<TmdbWa
 	return request<TmdbWatchProvidersResult>(`/${mediaType}/${id}/watch/providers`).then(
 		(data) => data.results?.[DEFAULT_REGION]?.flatrate ?? []
 	);
+}
+
+export function details(mediaType: MediaType, id: number): Promise<TmdbDetails> {
+	return request(`/${mediaType}/${id}`, { language: DEFAULT_LANGUAGE });
 }
 
 export function streamingProviders(

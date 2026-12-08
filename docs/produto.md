@@ -19,7 +19,8 @@ App para grupos (casais, amigos, família) escolherem um filme juntos sem a inte
 ## Regras de negócio (decididas)
 
 - **Critério de match:** **2+ likes** — um filme/série entra na lista de matches quando pelo menos 2 participantes distintos derem like (swipe direita). Válido tanto para casais quanto para grupos.
-- **Visibilidade dos votos:** **ocultos até dar match** — ninguém vê o que os outros curtiram antes do match, para evitar influência na decisão.
+- **Visibilidade dos votos:** **ocultos até dar match** — ninguém vê o que os outros curtiram antes do match, para evitar influência na decisão. **Exceção:** super-likes (swipe pra cima) são visíveis a todos os membros da sala imediatamente — é o único voto público, usado como sinal forte de preferência.
+- **Super-like:** conta como like para o match (2+ votos), mas é o único voto revelado ao grupo em tempo real ("★ Fulano amou X").
 - **Tipos de sala:** duas opções na criação:
   - **Sessão única** — sala descartável para decidir "o que assistir hoje".
   - **Modo contínuo** — sala persistente para grupos recorrentes, com matches acumulados ao longo do tempo.

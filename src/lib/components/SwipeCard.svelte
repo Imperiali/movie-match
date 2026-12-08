@@ -59,7 +59,8 @@
 		if (!dragging) return;
 		dragging = false;
 		const velocity = (e.clientX - lastX) / Math.max(e.timeStamp - lastTime, 1);
-		if (x > THRESHOLD || velocity > VELOCITY_THRESHOLD) fly('right');
+		if (y < -THRESHOLD && Math.abs(y) > Math.abs(x) * 1.2) fly('up');
+		else if (x > THRESHOLD || velocity > VELOCITY_THRESHOLD) fly('right');
 		else if (x < -THRESHOLD || velocity < -VELOCITY_THRESHOLD) fly('left');
 		else {
 			x = 0;
@@ -69,7 +70,11 @@
 
 	function fly(direction: SwipeDirection) {
 		leaving = direction;
-		x = direction === 'right' ? window.innerWidth * 1.2 : -window.innerWidth * 1.2;
+		if (direction === 'up') {
+			y = -window.innerHeight * 1.2;
+		} else {
+			x = direction === 'right' ? window.innerWidth * 1.2 : -window.innerWidth * 1.2;
+		}
 		setTimeout(() => onSwipe?.(direction), 220);
 	}
 </script>
@@ -111,6 +116,15 @@
 	{#if top}
 		<div class="stamp like" style="opacity: {Math.min(Math.max(x / THRESHOLD, 0), 1)}">QUERO</div>
 		<div class="stamp nope" style="opacity: {Math.min(Math.max(-x / THRESHOLD, 0), 1)}">PASSO</div>
+		<div
+			class="stamp super"
+			style="opacity: {Math.min(
+				Math.max(-y / THRESHOLD, 0) * (Math.abs(y) > Math.abs(x) ? 1 : 0),
+				1
+			)}"
+		>
+			AMO
+		</div>
 	{/if}
 </div>
 
@@ -188,5 +202,11 @@
 		color: #f87171;
 		border-color: #f87171;
 		transform: rotate(15deg);
+	}
+	.stamp.super {
+		left: 50%;
+		transform: translateX(-50%);
+		color: #60a5fa;
+		border-color: #60a5fa;
 	}
 </style>

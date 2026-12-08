@@ -35,6 +35,14 @@
 - [x] Novos lançamentos entrando no deck de salas contínuas (feed de releases intercalado)
 - [ ] Notificações push de novo match (requer FCM + Cloud Function — plano Blaze)
 
+## Fase 4 — UX & produto
+
+- [x] Link de convite (`/join/[code]` + copiar link na sala)
+- [x] Super-like (swipe pra cima / botão ★)
+- [x] Presença no lobby (heartbeat `lastSeenAt`, indicador online)
+- [x] Detalhe do título ao clicar no match (modal com sinopse, gêneros, providers)
+- [ ] Filtros editáveis após a criação da sala
+
 ## Decisões tomadas (ver produto.md)
 
 - Match = **2+ likes** de participantes distintos
