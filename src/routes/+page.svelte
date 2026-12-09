@@ -37,6 +37,13 @@
 	let renamingRoom = $state('');
 	let renameValue = $state('');
 
+	// Apelido vem da conta quando logado — o campo continua editável.
+	$effect(() => {
+		let name = ($user?.displayName ?? '').trim();
+		if (!name) name = ($user?.email ?? '').split('@')[0] ?? '';
+		if (name && !nickname) nickname = name;
+	});
+
 	// Histórico local aparece imediatamente enquanto o Firestore carrega.
 	let localRooms = $state<{ roomId: string; code: string; mediaType: string }[]>([]);
 
@@ -255,29 +262,35 @@
 		</section>
 	{/if}
 
-	<Input label="Seu apelido" bind:value={nickname} placeholder="Ex.: Igor" maxlength={30} />
-
-	<section>
+	<section class="start-card">
+		<h2>Começar</h2>
+		<div class="nick-row">
+			<Input
+				label="Seu apelido"
+				bind:value={nickname}
+				placeholder="Ex.: Igor"
+				maxlength={30}
+			/>
+		</div>
 		<Button full onclick={() => (showCreate = true)}>Criar sala</Button>
+
+		<div class="divider"><span>ou entre com um código</span></div>
+
+		<div class="join-row">
+			<Input
+				bind:value={joinCode}
+				placeholder="Código da sala"
+				maxlength={6}
+				style="text-transform: uppercase"
+				onkeydown={(e) => e.key === 'Enter' && void handleJoin()}
+			/>
+			<Button onclick={handleJoin} disabled={busy}>Entrar</Button>
+		</div>
+
+		{#if error}
+			<p class="error" role="alert">{error}</p>
+		{/if}
 	</section>
-
-	<div class="divider">ou</div>
-
-	<section>
-		<h2>Entrar numa sala</h2>
-		<Input
-			label="Código da sala"
-			bind:value={joinCode}
-			placeholder="Ex.: AB12CD"
-			maxlength={6}
-			style="text-transform: uppercase"
-		/>
-		<Button full onclick={handleJoin} disabled={busy}>Entrar</Button>
-	</section>
-
-	{#if error}
-		<p class="error">{error}</p>
-	{/if}
 
 	<footer>
 		{#if $user && !$user.isAnonymous}
@@ -411,10 +424,42 @@
 		font-size: var(--text-lg);
 		margin-bottom: var(--space-3);
 	}
+	.start-card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		padding: var(--space-4);
+	}
+	.start-card h2 {
+		font-size: var(--text-lg);
+		margin: 0 0 var(--space-3);
+	}
+	.nick-row :global(.field) {
+		margin-bottom: var(--space-4);
+	}
+	.join-row {
+		display: flex;
+		gap: var(--space-2);
+		align-items: flex-start;
+	}
+	.join-row :global(.field) {
+		flex: 1;
+		margin-bottom: 0;
+	}
 	.divider {
-		text-align: center;
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 		color: var(--text-faint);
-		margin: var(--space-2) 0 var(--space-5);
+		font-size: var(--text-xs);
+		margin: var(--space-4) 0;
+	}
+	.divider::before,
+	.divider::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--border);
 	}
 	.error {
 		color: var(--danger);
@@ -440,22 +485,26 @@
 	}
 	.tabs {
 		display: flex;
-		gap: var(--space-2);
+		gap: var(--space-1);
+		background: var(--surface-2);
+		border-radius: var(--radius-md);
+		padding: var(--space-1);
 		margin-bottom: var(--space-3);
 	}
 	.tabs button {
 		flex: 1;
 		padding: var(--space-2);
-		border: 1px solid var(--border);
+		border: none;
 		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: var(--text-xs);
+		font-weight: 600;
 		cursor: pointer;
 		min-height: 36px;
 	}
 	.tabs button.active {
-		border-color: var(--accent);
+		background: var(--surface-3);
 		color: var(--text);
 	}
 	.duo-label {
