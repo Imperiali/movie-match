@@ -108,6 +108,17 @@
 - [x] Aceite/recusa de convite em `/me`, saída remove de `participants`, bloqueio tira quem bloqueia dos grupos em comum
 - [x] UI: criação e convites na aba Conexões, card de grupo no painel (abas Filmes/Séries), convite a novas conexões pelo criador na sala, sugestões com média das afinidades + penalidade
 
+## Fase 11 — Revamp de UI/UX ([proposta 04](./propostas/04-ui-ux.md))
+
+Mobile first, design system próprio, tela de login dedicada (email+senha e Google), deck de swipe reorganizado, perfil elegante.
+
+- [ ] **A — Fundação:** tokens, tipografia, componentes base (`ui/Button`, `Input`, `Sheet`, `Avatar`, `Badge`, `Skeleton`), bottom nav mobile, safe-area
+- [ ] **B — Login `/login`:** email+senha (entrar/criar conta), Google, "continuar sem conta", account linking do anônimo, recuperação de senha, redirect `?next=`
+- [ ] **C — Deck:** 2 ações primárias + ★ destaque, secundárias discretas, "já vi" vira gesto, overlay de direção no drag, haptics, zona do polegar
+- [ ] **D — Perfil:** header hero (avatar/handle/stats), abas internas, edição via bottom sheet, share nativo, empty states
+- [ ] **E — Home/matches/polish:** cards visuais de salas, grid de matches, celebração de match, toasts, pull-to-refresh
+- [ ] **F — Performance:** lazy-load de pôsteres, `prefers-reduced-motion`, contraste AA, code-splitting Firebase
+
 ## Decisões tomadas (ver produto.md)
 
 - Match = **2+ likes** de participantes distintos

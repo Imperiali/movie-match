@@ -1,0 +1,100 @@
+# Proposta 04 — Revamp de UI/UX (mobile first)
+
+## Contexto
+
+O app funciona bem, mas a interface é simples e "sem vida":
+
+- `app.css` tem quase nada — só `background: #0f0f0f` e `color-scheme: dark`. Não existe design system, tokens, tipografia definida nem componentes de base.
+- Login é um botão no meio da home (`+page.svelte`), misturado com entrada por código e criação de sala. Só existe Google; contas anônimas e Google convivem sem explicação visual.
+- Perfil (`/me`) virou uma página longa e densa (700+ linhas) sem hierarquia visual.
+- Deck de swipe tem **6 botões** de ação (✕ ↩ ⓘ ✓ ★ ♥) amontoados numa linha só — tamanhos inconsistentes e ordem confusa.
+- A nav é um row de texto simples no topo; em mobile não há bottom nav, gestos de voltar, nem safe-area.
+
+## Direção de design
+
+**Conceito:** "cinema na palma da mão" — dark mode cinematográfico, pôster como protagonista, vermelho `#e50914` como acento (já é a cor da marca), micro-interações que dão feedback físico ao swipe.
+
+**Princípios:**
+
+1. **Mobile first de verdade** — projetar para 360px, escalar para tablet/desktop com `max-width` e grid adaptativo. Alvos de toque ≥ 44px, respeitar `env(safe-area-inset-*)`.
+2. **Uma ação primária por tela** — reduzir carga cognitiva; secundárias viram ícone discreto ou gesto.
+3. **Movimento com propósito** — transições de 150–300ms, spring no deck, haptics (`navigator.vibrate`) em match.
+4. **Componentes de base antes de telas** — Button, Input, Card, Sheet/Modal, Avatar, Badge, EmptyState, Skeleton. Hoje cada página reinventa botão e input.
+
+## Roadmap por fases
+
+### Fase A — Design system e fundação visual
+
+Base para todas as outras fases. Sem ela, cada tela nova sai com estilo diferente.
+
+- [ ] Tokens em `app.css`: cores (bg, surface, border, text, accent, success/danger), escala tipográfica, spacing, radius, shadows, z-index
+- [ ] Tipografia: fonte display para títulos (ex.: sistema ou uma Google Font), escala `clamp()` fluida
+- [ ] Componentes base em `src/lib/components/ui/`: `Button` (variantes primary/ghost/icon), `Input`, `Sheet` (bottom sheet mobile / modal desktop), `Avatar`, `Badge`, `Skeleton`
+- [ ] Bottom navigation em mobile (Início / Matches / Perfil), top nav só em desktop ≥768px
+- [ ] Safe-area insets + `100dvh` para layout de viewport
+- [ ] Estados de foco visíveis (`:focus-visible`) — acessibilidade
+
+### Fase B — Tela de login dedicada (`/login`)
+
+Hoje o login mora na home junto com nickname/código de sala. Separar clareia os dois fluxos: **entrar numa sala** (anônimo, rápido) vs **entrar na conta** (perfil, histórico, social).
+
+- [ ] Rota `/login` com split visual: logo/poster hero no topo, card de auth embaixo
+- [ ] Email + senha (`signInWithEmailAndPassword` / `createUserWithEmailAndPassword`) com toggle entrar/criar conta
+- [ ] Account linking igual ao Google: se usuário anônimo, `linkWithCredential` para preservar uid e salas
+- [ ] Botão "Continuar com Google" (secundário, com logo oficial)
+- [ ] "Continuar sem conta" → fluxo anônimo atual
+- [ ] Tratamento de erros amigável (`auth/wrong-password`, `auth/email-already-in-use`, etc.)
+- [ ] Redirect inteligente: `?next=` para voltar ao destino original (ex.: link de convite `/join/[code]`)
+- [ ] Recuperação de senha (`sendPasswordResetEmail`)
+- [ ] Home simplificada: sem formulário de auth, sobra "entrar em sala por código" + CTA para login
+
+**Nota técnica:** habilitar provider Email/Password no console Firebase; atualizar `src/lib/firebase/auth.ts` com `signInWithEmail`, `signUpWithEmail` e linking de credencial email.
+
+### Fase C — Deck de swipe repaginado
+
+Problema: 6 botões competindo na mesma linha.
+
+- [ ] Hierarquia: **2 primários grandes** (✕ passa, ♥ quero) flanqueando **1 destaque** (★ amo), secundários (↩ desfazer, ⓘ detalhes) menores e fora do eixo principal
+- [ ] "Já vi" (✓) sai da barra de ações → gesto dedicado (swipe para baixo) ou botão no card/modal de detalhes
+- [ ] Labels acessíveis + tooltips/hints na primeira sessão (onboarding de gestos)
+- [ ] Feedback visual de direção durante o drag (overlay "QUERO"/"PASSO"/"AMO" colorido no card)
+- [ ] Haptic + animação de partículas/leve shake no match
+- [ ] Barra de progresso da pilha ("x de y" ou indicador sutil)
+- [ ] Posicionar ações na zona de polegar (bottom, `padding-bottom: env(safe-area-inset-bottom)`)
+
+### Fase D — Perfil elegante (`/me` e `/u/[handle]`)
+
+- [ ] Header hero: avatar grande, nome, @handle, bio, stats em linha (matches, curtidas, assistidos)
+- [ ] Navegação interna por abas em vez de página única longa: Biblioteca / Assistidos / Reviews / Conexões
+- [ ] Cards de seção com header + "ver tudo" em vez de seções empilhadas
+- [ ] Edição inline com `Sheet` (bottom sheet) em vez de formulários embutidos
+- [ ] Handle com share nativo (`navigator.share`) + QR ou copiar link
+- [ ] Estado vazio bonito (ilustração/ícone + CTA) para biblioteca vazia
+- [ ] Skeleton durante carregamento
+
+### Fase E — Home, matches e polish geral
+
+- [ ] Home: hero com últimas salas em cards visuais (pôsteres dos membros/matches como thumb), tabs Ativas/Arquivadas com segmented control
+- [ ] MatchList: grid 2 colunas de pôsteres em mobile, card de match com destaque (badge "novo")
+- [ ] Animação de celebração no novo match (confete ou pulse)
+- [ ] Toasts de feedback (entrou na sala, erro, copiado) em vez de `<p class="error">` inline
+- [ ] Pull-to-refresh nas listas (mobile)
+- [ ] Empty states consistentes em todo o app
+- [ ] Transições entre rotas (view transitions ou fade sutil)
+
+### Fase F — Performance e detalhes finais
+
+- [ ] Lazy-load de pôsteres (`loading="lazy"`, `sizes` responsivo)
+- [ ] `prefers-reduced-motion` respeitado
+- [ ] Auditar contraste (WCAG AA no dark theme)
+- [ ] Code-splitting do Firebase (já no roadmap geral — priorizar junto)
+
+## Fora de escopo (por ora)
+
+- Tema claro (light mode)
+- Rebranding/logo novo
+- Internacionalização
+
+## Ordem sugerida de execução
+
+**A → B → C → D → E → F.** A Fase A desbloqueia tudo; B e C são os maiores ganhos de usabilidade; D e E são polish; F é contínuo.
