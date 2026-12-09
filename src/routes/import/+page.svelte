@@ -182,7 +182,7 @@
 						<div class="cands">
 							{#each m.candidates ?? [] as c (c.id)}
 								<button class="cand" onclick={() => chooseCandidate(m, c)}>
-									{#if c.poster_path}<img src={posterUrl(c.poster_path, 'w185')} alt="" />{/if}
+									{#if c.poster_path}<img loading="lazy" decoding="async" src={posterUrl(c.poster_path, 'w185')} alt="" />{/if}
 									<span>{c.title ?? c.name} ({titleYear(c) ?? '?'})</span>
 								</button>
 							{/each}

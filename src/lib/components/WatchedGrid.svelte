@@ -72,7 +72,7 @@
 		{#each filtered as entry (entry.tmdbId)}
 			<li>
 				{#if entry.posterPath}
-					<img src={posterUrl(entry.posterPath, 'w185')} alt="" />
+					<img loading="lazy" decoding="async" src={posterUrl(entry.posterPath, 'w185')} alt="" />
 				{/if}
 				<div class="info">
 					<strong>{entry.title}</strong>

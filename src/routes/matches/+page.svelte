@@ -164,7 +164,7 @@
 									})}
 							>
 								{#if match.posterPath}
-									<img src={posterUrl(match.posterPath, 'w185')} alt={match.title} />
+									<img loading="lazy" decoding="async" src={posterUrl(match.posterPath, 'w185')} alt={match.title} />
 								{:else}
 									<span class="no-poster">{match.title}</span>
 								{/if}

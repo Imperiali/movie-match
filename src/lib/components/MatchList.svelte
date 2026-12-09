@@ -132,7 +132,7 @@
 				<li class:watched={match.watched}>
 					<button class="open" onclick={() => open(match)}>
 						{#if match.posterPath}
-							<img src={posterUrl(match.posterPath, 'w185')} alt="" />
+							<img loading="lazy" decoding="async" src={posterUrl(match.posterPath, 'w185')} alt="" />
 						{/if}
 						<div class="info">
 							<strong>{match.title}</strong>
@@ -140,7 +140,7 @@
 							{#if match.providers.length}
 								<span class="providers">
 									{#each match.providers.slice(0, 4) as p (p.providerId)}
-										<img src={logoUrl(p.logoPath)} alt={p.name} title={p.name} />
+										<img loading="lazy" decoding="async" src={logoUrl(p.logoPath)} alt={p.name} title={p.name} />
 									{/each}
 								</span>
 							{/if}
@@ -165,7 +165,7 @@
 		<button class="close" onclick={close} aria-label="Fechar">✕</button>
 		<div class="modal-head">
 			{#if selected.posterPath}
-				<img src={posterUrl(selected.posterPath, 'w500')} alt="" />
+				<img loading="lazy" decoding="async" src={posterUrl(selected.posterPath, 'w500')} alt="" />
 			{/if}
 			<div>
 				<h3>{selected.title}</h3>
@@ -193,7 +193,7 @@
 			<p class="where">Onde assistir:</p>
 			<div class="providers big">
 				{#each selected.providers as p (p.providerId)}
-					<span><img src={logoUrl(p.logoPath)} alt="" /> {p.name}</span>
+					<span><img loading="lazy" decoding="async" src={logoUrl(p.logoPath)} alt="" /> {p.name}</span>
 				{/each}
 			</div>
 		{/if}

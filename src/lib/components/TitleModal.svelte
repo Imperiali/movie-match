@@ -148,7 +148,7 @@
 	<button class="close" onclick={onclose} aria-label="Fechar">✕</button>
 	<div class="modal-head">
 		{#if posterPath}
-			<img src={posterUrl(posterPath, 'w500')} alt="" />
+			<img loading="lazy" decoding="async" src={posterUrl(posterPath, 'w500')} alt="" />
 		{/if}
 		<div>
 			<h3>{title}</h3>
@@ -175,7 +175,7 @@
 		<p class="where">Onde assistir:</p>
 		<div class="providers">
 			{#each shownProviders as p (p.providerId)}
-				<span><img src={logoUrl(p.logoPath)} alt="" /> {p.name}</span>
+				<span><img loading="lazy" decoding="async" src={logoUrl(p.logoPath)} alt="" /> {p.name}</span>
 			{/each}
 		</div>
 	{/if}

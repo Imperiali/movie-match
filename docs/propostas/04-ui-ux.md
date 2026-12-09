@@ -88,10 +88,10 @@ Problema: 6 botões competindo na mesma linha.
 
 ### Fase F — Performance e detalhes finais
 
-- [ ] Lazy-load de pôsteres (`loading="lazy"`, `sizes` responsivo)
-- [ ] `prefers-reduced-motion` respeitado
+- [x] Lazy-load de pôsteres (`loading="lazy"` + `decoding="async"` em MatchList, TitleModal, WatchedGrid, `/matches`, `/import`; o deck fica eager de propósito)
+- [x] `prefers-reduced-motion` respeitado (global em `app.css`)
 - [ ] Auditar contraste (WCAG AA no dark theme)
-- [ ] Code-splitting do Firebase (já no roadmap geral — priorizar junto)
+- [ ] Code-splitting do Firebase — **bloqueado**: SvelteKit 2 / rolldown-vite controla `output.codeSplitting`; `manualChunks`/`advancedChunks` user-side são ignorados (service worker exige `codeSplitting: false`). Caminho real: `import()` dinâmico de `firebase/*` no código — fica como trabalho dedicado na Fase 5 do roadmap geral
 
 ## Fora de escopo (por ora)
 

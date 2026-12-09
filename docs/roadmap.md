@@ -116,8 +116,8 @@ Mobile first, design system próprio, tela de login dedicada (email+senha e Goog
 - [ ] **B — Login `/login`:** email+senha (entrar/criar conta), Google, "continuar sem conta", account linking do anônimo, recuperação de senha, redirect `?next=`
 - [ ] **C — Deck:** 2 ações primárias + ★ destaque, secundárias discretas, "já vi" vira gesto, overlay de direção no drag, haptics, zona do polegar
 - [ ] **D — Perfil:** header hero (avatar/handle/stats), abas internas, edição via bottom sheet, share nativo, empty states
-- [ ] **E — Home/matches/polish:** cards visuais de salas, grid de matches, celebração de match, toasts, pull-to-refresh
-- [ ] **F — Performance:** lazy-load de pôsteres, `prefers-reduced-motion`, contraste AA, code-splitting Firebase
+- [ ] **E — Home/matches/polish:** cards visuais de salas, pull-to-refresh, transições de rota (toasts/celebração/bottom-sheet/empty states feitos)
+- [ ] **F — Performance:** contraste AA; code-splitting Firebase bloqueado (kit controla `output.codeSplitting` — precisa `import()` dinâmico); lazy-load e `prefers-reduced-motion` feitos
 
 ## Decisões tomadas (ver produto.md)
 
