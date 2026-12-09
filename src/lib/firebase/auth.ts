@@ -1,8 +1,13 @@
 import {
+	EmailAuthProvider,
 	GoogleAuthProvider,
+	createUserWithEmailAndPassword,
+	linkWithCredential,
 	linkWithPopup,
 	onAuthStateChanged,
+	sendPasswordResetEmail,
 	signInAnonymously,
+	signInWithEmailAndPassword,
 	signInWithPopup,
 	signOut,
 	type User
@@ -64,4 +69,74 @@ export async function signInWithGoogle(): Promise<User> {
 		}
 		throw error;
 	}
+}
+
+function emailError(error: unknown): Error {
+	const code = error instanceof Error && 'code' in error ? (error.code as string) : '';
+	const messages: Record<string, string> = {
+		'auth/invalid-email': 'E-mail inválido',
+		'auth/user-not-found': 'Conta não encontrada',
+		'auth/wrong-password': 'Senha incorreta',
+		'auth/invalid-credential': 'E-mail ou senha incorretos',
+		'auth/email-already-in-use': 'Este e-mail já tem uma conta — entre com a senha',
+		'auth/credential-already-in-use': 'Este e-mail já está vinculado a outra conta',
+		'auth/weak-password': 'Senha muito fraca — use pelo menos 6 caracteres',
+		'auth/too-many-requests': 'Muitas tentativas — aguarde um pouco',
+		'auth/operation-not-allowed':
+			'Login por e-mail desativado — habilite "Email/Password" em Authentication > Sign-in method no console do Firebase'
+	};
+	return new Error(messages[code] ?? 'Erro de autenticação', { cause: error });
+}
+
+// Anônimo vincula o e-mail à mesma conta (preserva uid e salas);
+// se a credencial já existir em outro uid, entra nela.
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+	const current = auth.currentUser;
+	try {
+		if (current?.isAnonymous) {
+			const credential = EmailAuthProvider.credential(email, password);
+			const result = await linkWithCredential(current, credential);
+			return result.user;
+		}
+		const credential = await signInWithEmailAndPassword(auth, email, password);
+		return credential.user;
+	} catch (error) {
+		const code = error instanceof Error && 'code' in error ? (error.code as string) : '';
+		if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+			const credential = await signInWithEmailAndPassword(auth, email, password).catch((e) => {
+				throw emailError(e);
+			});
+			return credential.user;
+		}
+		throw emailError(error);
+	}
+}
+
+export async function signUpWithEmail(email: string, password: string): Promise<User> {
+	const current = auth.currentUser;
+	try {
+		if (current?.isAnonymous) {
+			const credential = EmailAuthProvider.credential(email, password);
+			const result = await linkWithCredential(current, credential);
+			return result.user;
+		}
+		const credential = await createUserWithEmailAndPassword(auth, email, password);
+		return credential.user;
+	} catch (error) {
+		const code = error instanceof Error && 'code' in error ? (error.code as string) : '';
+		// E-mail já cadastrado — tenta entrar com a senha informada.
+		if (code === 'auth/email-already-in-use' || code === 'auth/credential-already-in-use') {
+			const credential = await signInWithEmailAndPassword(auth, email, password).catch((e) => {
+				throw emailError(e);
+			});
+			return credential.user;
+		}
+		throw emailError(error);
+	}
+}
+
+export function resetPassword(email: string): Promise<void> {
+	return sendPasswordResetEmail(auth, email).catch((e) => {
+		throw emailError(e);
+	});
 }

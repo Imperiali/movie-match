@@ -6,8 +6,9 @@ service cloud.firestore {
 			return request.auth != null;
 		}
 
-		function isGoogle() {
-			return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com';
+		// Conta real (Google, email/senha...) — exclui apenas auth anônimo.
+		function isAccount() {
+			return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
 		}
 
 		function follows(a, b) {
@@ -131,7 +132,7 @@ service cloud.firestore {
 
 			match /following/{target} {
 				allow read: if signedIn();
-				allow create: if request.auth.uid == uid && isGoogle() && target != uid
+				allow create: if request.auth.uid == uid && isAccount() && target != uid
 					&& !exists(/databases/$(database)/documents/users/$(target)/blocked/$(uid));
 				allow delete: if request.auth.uid == uid;
 			}
@@ -163,13 +164,13 @@ service cloud.firestore {
 			}
 
 			match /imports/{importId} {
-				allow read, write: if request.auth.uid == uid && isGoogle();
+				allow read, write: if request.auth.uid == uid && isAccount();
 			}
 		}
 
 		match /handles/{handle} {
 			allow read: if signedIn();
-			allow create: if isGoogle() && request.resource.data.uid == request.auth.uid;
+			allow create: if isAccount() && request.resource.data.uid == request.auth.uid;
 			allow delete: if signedIn() && resource.data.uid == request.auth.uid;
 		}
 

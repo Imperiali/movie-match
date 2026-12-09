@@ -78,7 +78,7 @@ export interface RoomMatch {
 export interface UserProfile {
 	displayName: string;
 	photoURL?: string;
-	handle?: string; // só contas Google; reservado em handles/{handle}
+	handle?: string; // só contas reais (não anônimas); reservado em handles/{handle}
 	isAnonymous: boolean;
 	createdAt: Timestamp;
 	settings: {

@@ -38,15 +38,16 @@ Base para todas as outras fases. Sem ela, cada tela nova sai com estilo diferent
 
 Hoje o login mora na home junto com nickname/código de sala. Separar clareia os dois fluxos: **entrar numa sala** (anônimo, rápido) vs **entrar na conta** (perfil, histórico, social).
 
-- [ ] Rota `/login` com split visual: logo/poster hero no topo, card de auth embaixo
-- [ ] Email + senha (`signInWithEmailAndPassword` / `createUserWithEmailAndPassword`) com toggle entrar/criar conta
-- [ ] Account linking igual ao Google: se usuário anônimo, `linkWithCredential` para preservar uid e salas
-- [ ] Botão "Continuar com Google" (secundário, com logo oficial)
-- [ ] "Continuar sem conta" → fluxo anônimo atual
-- [ ] Tratamento de erros amigável (`auth/wrong-password`, `auth/email-already-in-use`, etc.)
-- [ ] Redirect inteligente: `?next=` para voltar ao destino original (ex.: link de convite `/join/[code]`)
-- [ ] Recuperação de senha (`sendPasswordResetEmail`)
-- [ ] Home simplificada: sem formulário de auth, sobra "entrar em sala por código" + CTA para login
+- [x] Rota `/login` com hero (logo + tagline) e card de auth
+- [x] Email + senha (`signInWithEmail` / `signUpWithEmail`) com toggle entrar/criar conta
+- [x] Account linking igual ao Google: se usuário anônimo, `linkWithCredential` para preservar uid e salas
+- [x] Botão "Continuar com Google" (secundário, com logo oficial)
+- [x] "Continuar sem conta" → volta à home (fluxo anônimo atual)
+- [x] Tratamento de erros amigável (`auth/wrong-password`, `auth/email-already-in-use`, etc.)
+- [x] Redirect inteligente: `?next=` para voltar ao destino original (usado por `/me`, `/u/[handle]`, `/import`)
+- [x] Recuperação de senha (`sendPasswordResetEmail` via `resetPassword`)
+- [x] Home simplificada: botão Google removido, sobra "Entrar na sua conta" → `/login`
+- [ ] Link de convite `/join/[code]` direciona anônimos para `/login?next=...` (opcional — avaliar atrito)
 
 **Nota técnica:** habilitar provider Email/Password no console Firebase; atualizar `src/lib/firebase/auth.ts` com `signInWithEmail`, `signUpWithEmail` e linking de credencial email.
 

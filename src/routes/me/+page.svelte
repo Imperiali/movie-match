@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { signInWithGoogle, user } from '#lib/firebase/auth';
+	import { user } from '#lib/firebase/auth';
 	import {
 		claimHandle,
 		ensureProfile,
@@ -223,8 +223,8 @@
 		{#if !isGoogle}
 			<div class="cta">
 				<p>Seu perfil é anônimo e pode se perder ao limpar o navegador.</p>
-				<button onclick={() => void signInWithGoogle()}>
-					Entrar com Google para não perder seu perfil
+				<button onclick={() => void goto(resolve(`/login?next=${'/me'}`))}>
+					Entre ou crie uma conta para não perder seu perfil
 				</button>
 			</div>
 		{:else if needsHandle}

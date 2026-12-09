@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { auth } from '#lib/firebase/app';
-	import { user, signInWithGoogle } from '#lib/firebase/auth';
+	import { user } from '#lib/firebase/auth';
 	import { getProfileByHandle } from '#lib/firebase/profile';
 	import { block, follow, isFollowing, isMutual, unfollow } from '#lib/firebase/follows';
 	import { ensureDuoRoom, onFollow, onUnfollow } from '#lib/firebase/duos';
@@ -133,8 +133,8 @@
 		{#if !isMe}
 			{#if isAnonymous}
 				<div class="cta">
-					<p>Entre com Google para seguir pessoas e formar duplas.</p>
-					<button onclick={() => void signInWithGoogle()}>Entrar com Google</button>
+					<p>Crie uma conta para seguir pessoas e formar duplas.</p>
+					<button onclick={() => void goto(resolve(`/login?next=/u/${handle}`))}>Entrar</button>
 				</div>
 			{:else}
 				<div class="actions">

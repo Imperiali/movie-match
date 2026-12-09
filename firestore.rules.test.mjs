@@ -123,7 +123,7 @@ const PROJECT = 'movie-match-web';
 
 /**
  * Escreve um documento no emulador ignorando as rules (Bearer owner).
- * Usado para semear estado que as rules só permitem com conta Google
+ * Usado para semear estado que as rules só permitem com conta real
  * (follows) ou para montar cenários de leitura de outros usuários.
  */
 /**
@@ -189,7 +189,7 @@ void test('library is private by default; mutuals with opt-in can probe single k
 		await assert.rejects(getDocs(collection(stranger.db, 'users', me.uid, 'library')), {
 			code: 'permission-denied'
 		});
-		// Follow mútuo semeado (create exige conta Google — fora do escopo do teste).
+		// Follow mútuo semeado (create exige conta real — fora do escopo do teste).
 		await seedDoc(`users/${buddy.uid}/following/${me.uid}`, {
 			createdAt: { timestampValue: new Date(0).toISOString() }
 		});
@@ -226,11 +226,11 @@ void test('taste profile is readable by any signed-in user but writable only by 
 	}
 });
 
-void test('handles require a google account to claim but can be released by the owner', async () => {
+void test('handles require a real account to claim but can be released by the owner', async () => {
 	try {
 		const me = await client();
 		const handle = `user-${me.uid.slice(0, 8)}`;
-		// Reserva exige conta Google — anônimo é negado.
+		// Reserva exige conta real — anônimo é negado.
 		await assert.rejects(setDoc(doc(me.db, 'handles', handle), { uid: me.uid }), {
 			code: 'permission-denied'
 		});
@@ -392,7 +392,7 @@ void test('match ratings and comments require watchedBy confirmation', async () 
 	}
 });
 
-void test('watched entries require source and valid rating; imports need google', async () => {
+void test('watched entries require source and valid rating; imports need real account', async () => {
 	try {
 		const me = await client();
 		// Assistido sem source é negado; fonte inválida também.
@@ -444,7 +444,7 @@ void test('watched entries require source and valid rating; imports need google'
 			}),
 			{ code: 'permission-denied' }
 		);
-		// imports/{id} exige conta Google — anônimo é negado.
+		// imports/{id} exige conta real — anônimo é negado.
 		await assert.rejects(
 			setDoc(doc(me.db, 'users', me.uid, 'imports', 'imp1'), {
 				source: 'letterboxd',

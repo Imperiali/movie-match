@@ -15,7 +15,7 @@
 	import { leaveRoom } from '#lib/firebase/votes';
 	import { ensureCrewRoom } from '#lib/firebase/crews';
 	import { getLocalRooms } from '#lib/localRooms';
-	import { signInWithGoogle, user } from '#lib/firebase/auth';
+	import { user } from '#lib/firebase/auth';
 	import CreateRoomModal from '#lib/components/CreateRoomModal.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
@@ -127,18 +127,7 @@
 		}
 	}
 
-	async function handleGoogle() {
-		busy = true;
-		error = '';
-		try {
-			await signInWithGoogle();
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Erro ao entrar com Google';
-		} finally {
-			busy = false;
-		}
-	}
-
+	
 	async function toggleFlag(card: RoomCard, key: 'pinned' | 'archived') {
 		const value = !card.userRoom[key];
 		card.userRoom[key] = value;
@@ -294,8 +283,8 @@
 		{#if $user && !$user.isAnonymous}
 			<p class="signed-in">Conectado como {$user.displayName ?? $user.email}</p>
 		{:else}
-			<Button full variant="ghost" onclick={handleGoogle} disabled={busy}>
-				Entrar com Google (opcional)
+			<Button full variant="ghost" onclick={() => void goto(resolve('/login'))}>
+				Entrar na sua conta
 			</Button>
 			<p class="hint">Sem login, você entra de forma anônima — só o apelido é necessário.</p>
 		{/if}

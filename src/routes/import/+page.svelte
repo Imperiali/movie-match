@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { user, signInWithGoogle } from '#lib/firebase/auth';
+	import { user } from '#lib/firebase/auth';
+	import { goto } from '$app/navigation';
 	import {
 		applyImport,
 		clearCheckpoint,
@@ -127,10 +128,10 @@
 	{:else if !isGoogle}
 		<div class="cta">
 			<p>
-				A importação exige conta Google (o volume de escrita é alto e contas anônimas podem se
-				perder).
+				A importação exige uma conta permanente (o volume de escrita é alto e contas anônimas
+				podem se perder).
 			</p>
-			<button onclick={() => void signInWithGoogle()}>Entrar com Google</button>
+			<button onclick={() => void goto(resolve('/login?next=/import'))}>Entrar</button>
 		</div>
 	{:else}
 		{#if checkpoint && step === 'source'}
