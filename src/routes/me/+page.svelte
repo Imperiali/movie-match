@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { user } from '#lib/firebase/auth';
+	import { logout, user } from '#lib/firebase/auth';
 	import {
 		claimHandle,
 		ensureProfile,
@@ -29,15 +29,23 @@
 	import TasteCard from '#lib/components/TasteCard.svelte';
 	import LibraryGrid from '#lib/components/LibraryGrid.svelte';
 	import WatchedGrid from '#lib/components/WatchedGrid.svelte';
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import type { UserProfile, Visibility } from '#lib/types';
 
 	let profile = $state<UserProfile | null>(null);
 	let tab = $state<'library' | 'watched' | 'connections'>('library');
-	let editingName = $state(false);
+	let showEditName = $state(false);
 	let nameInput = $state('');
 	let handleInput = $state('');
 	let feedback = $state('');
 	let busy = $state(false);
+	let showSettings = $state(false);
+	let shared = $state(false);
 
 	// Conexões
 	let following = $state<string[]>([]);
@@ -126,17 +134,13 @@
 		});
 	});
 
-	const isGoogle = $derived(!!$user && !$user.isAnonymous);
-	const needsHandle = $derived(isGoogle && profile && !profile.handle);
+	const isAccount = $derived(!!$user && !$user.isAnonymous);
+	const needsHandle = $derived(isAccount && profile && !profile.handle);
 
 	async function saveName() {
 		const name = nameInput.trim();
-		if (!name || name === profile?.displayName) {
-			editingName = false;
-			return;
-		}
-		await updateProfile({ displayName: name });
-		editingName = false;
+		if (name && name !== profile?.displayName) await updateProfile({ displayName: name });
+		showEditName = false;
 	}
 
 	async function saveHandle() {
@@ -182,6 +186,23 @@
 			crewBusy = false;
 		}
 	}
+
+	async function shareProfile() {
+		if (!profile?.handle) return;
+		const url = `${location.origin}/u/${profile.handle}`;
+		if (navigator.share) {
+			await navigator.share({ title: 'Movie Match', url }).catch(() => {});
+		} else {
+			await navigator.clipboard.writeText(url);
+			shared = true;
+			setTimeout(() => (shared = false), 2000);
+		}
+	}
+
+	async function handleLogout() {
+		await logout();
+		void goto(resolve('/'));
+	}
 </script>
 
 <svelte:head>
@@ -190,42 +211,54 @@
 
 <main>
 	{#if !$user}
-		<p class="muted">Carregando…</p>
+		<div class="hero loading" aria-label="Carregando">
+			<Skeleton width="88px" circle />
+			<div class="hero-id">
+				<Skeleton width="9rem" height="1.4rem" />
+				<Skeleton width="5rem" height="0.9rem" />
+			</div>
+		</div>
 	{:else if profile}
-		<header class="card">
-			{#if profile.photoURL}
-				<img class="avatar" src={profile.photoURL} alt="" />
-			{:else}
-				<span class="avatar placeholder">
-					{(profile.displayName || '?').charAt(0).toUpperCase()}
-				</span>
-			{/if}
-			<div class="identity">
-				{#if editingName}
-					<div class="name-edit">
-						<input bind:value={nameInput} maxlength="50" />
-						<button onclick={saveName}>Salvar</button>
-					</div>
-				{:else}
-					<h1>
-						{profile.displayName || 'Sem nome'}
-						{#if isGoogle}
-							<button class="tiny" onclick={() => (editingName = true)}>✎</button>
-						{/if}
-					</h1>
-				{/if}
+		<header class="hero">
+			<Avatar src={profile.photoURL} name={profile.displayName} size="lg" />
+			<div class="hero-id">
+				<h1>{profile.displayName || 'Sem nome'}</h1>
 				{#if profile.handle}
 					<p class="handle">@{profile.handle}</p>
 				{/if}
 			</div>
+			<div class="hero-actions">
+				{#if profile.handle}
+					<Button variant="icon" size="sm" onclick={() => void shareProfile()} aria-label="Compartilhar perfil">
+						{shared ? '✓' : '⤴'}
+					</Button>
+				{/if}
+				{#if isAccount}
+					<Button
+						variant="icon"
+						size="sm"
+						onclick={() => (showEditName = true)}
+						aria-label="Editar nome"
+					>
+						✎
+					</Button>
+				{/if}
+			</div>
 		</header>
 
-		{#if !isGoogle}
+		<div class="stats">
+			<div class="stat"><strong>{profile.stats.likes}</strong><span>curtidas</span></div>
+			<div class="stat"><strong>{profile.stats.superLikes}</strong><span>super-likes</span></div>
+			<div class="stat"><strong>{profile.stats.matches}</strong><span>matches</span></div>
+			<div class="stat"><strong>{profile.stats.watched}</strong><span>assistidos</span></div>
+		</div>
+
+		{#if !isAccount}
 			<div class="cta">
 				<p>Seu perfil é anônimo e pode se perder ao limpar o navegador.</p>
-				<button onclick={() => void goto(resolve(`/login?next=${'/me'}`))}>
+				<Button full onclick={() => void goto(resolve('/login?next=/me'))}>
 					Entre ou crie uma conta para não perder seu perfil
-				</button>
+				</Button>
 			</div>
 		{:else if needsHandle}
 			<div class="cta">
@@ -233,16 +266,16 @@
 				<p>
 					É como as pessoas vão te encontrar. Letras minúsculas, números e _ — 3 a 20 caracteres.
 				</p>
-				<div class="name-edit">
-					<input
+				<div class="row">
+					<Input
 						bind:value={handleInput}
 						oninput={() => (handleInput = normalizeHandle(handleInput))}
 						placeholder="ex.: igor_1990"
-						maxlength="20"
+						maxlength={20}
 					/>
-					<button onclick={saveHandle} disabled={busy || !isValidHandle(handleInput)}>
+					<Button onclick={saveHandle} disabled={busy || !isValidHandle(handleInput)}>
 						Reservar
-					</button>
+					</Button>
 				</div>
 			</div>
 		{/if}
@@ -251,37 +284,48 @@
 			<p class="feedback">{feedback}</p>
 		{/if}
 
-		<div class="stats">
-			<span><strong>{profile.stats.likes}</strong> curtidas</span>
-			<span><strong>{profile.stats.superLikes}</strong> super-likes</span>
-			<span><strong>{profile.stats.matches}</strong> matches</span>
-			<span><strong>{profile.stats.watched}</strong> assistidos</span>
-		</div>
-
 		<TasteCard uid={$user.uid} />
 
-		<nav class="tabs">
-			<button class:active={tab === 'library'} onclick={() => (tab = 'library')}>Curtidos</button>
-			<button class:active={tab === 'watched'} onclick={() => (tab = 'watched')}>
+		<div class="tabs" role="tablist">
+			<button
+				role="tab"
+				aria-selected={tab === 'library'}
+				class:active={tab === 'library'}
+				onclick={() => (tab = 'library')}
+			>
+				Curtidos
+			</button>
+			<button
+				role="tab"
+				aria-selected={tab === 'watched'}
+				class:active={tab === 'watched'}
+				onclick={() => (tab = 'watched')}
+			>
 				Assistidos
 			</button>
-			<button class:active={tab === 'connections'} onclick={() => (tab = 'connections')}>
+			<button
+				role="tab"
+				aria-selected={tab === 'connections'}
+				class:active={tab === 'connections'}
+				onclick={() => (tab = 'connections')}
+			>
 				Conexões
+				{#if crewInvites.length}<Badge>{crewInvites.length}</Badge>{/if}
 			</button>
-		</nav>
+		</div>
 
 		{#if tab === 'library'}
 			<LibraryGrid uid={$user.uid} canRemove />
 		{:else if tab === 'watched'}
 			<WatchedGrid uid={$user.uid} />
 		{:else}
-			<div class="name-edit">
-				<input
+			<div class="row">
+				<Input
 					bind:value={searchInput}
 					placeholder="Buscar por @handle"
 					onkeydown={(e) => e.key === 'Enter' && void searchHandle()}
 				/>
-				<button onclick={() => void searchHandle()}>Buscar</button>
+				<Button variant="ghost" onclick={() => void searchHandle()}>Buscar</Button>
 			</div>
 			{#if searchResult === 'found'}
 				<p>
@@ -314,12 +358,16 @@
 						<li class="invite-row">
 							<span><strong>{invite.name}</strong> — convite de {invite.inviterName}</span>
 							<span class="invite-actions">
-								<button onclick={() => void answerCrewInvite(invite.roomId, true)}>
+								<Button size="sm" onclick={() => void answerCrewInvite(invite.roomId, true)}>
 									Aceitar
-								</button>
-								<button class="decline" onclick={() => void answerCrewInvite(invite.roomId, false)}>
+								</Button>
+								<Button
+									size="sm"
+									variant="danger"
+									onclick={() => void answerCrewInvite(invite.roomId, false)}
+								>
 									Recusar
-								</button>
+								</Button>
 							</span>
 						</li>
 					{/each}
@@ -329,7 +377,7 @@
 			{#if mutualSet.size >= 2}
 				{#if showCreateCrew}
 					<div class="crew-form">
-						<input bind:value={crewName} placeholder="Nome do grupo" maxlength="40" />
+						<Input bind:value={crewName} placeholder="Nome do grupo" maxlength={40} />
 						{#each [...mutualSet] as uid (uid)}
 							<label class="crew-pick">
 								<input
@@ -345,12 +393,12 @@
 								{personName(uid)}
 							</label>
 						{/each}
-						<button
+						<Button
 							onclick={() => void submitCrew()}
 							disabled={crewBusy || !crewName.trim() || crewPicked.size < 2}
 						>
 							{crewBusy ? 'Criando…' : `Criar grupo (${crewPicked.size + 1} pessoas)`}
-						</button>
+						</Button>
 						<p class="muted">De 3 a 8 pessoas; cada convidado precisa aceitar.</p>
 					</div>
 				{:else}
@@ -401,225 +449,214 @@
 			{/if}
 
 			{#if !following.length && !followers.length && !suggestions.length}
-				<p class="muted">Sem conexões ainda — compartilhe seu @ ou busque alguém pelo handle.</p>
+				<div class="empty-state">
+					<span aria-hidden="true">👥</span>
+					<p>Sem conexões ainda</p>
+					<p class="muted">Compartilhe seu @ ou busque alguém pelo handle.</p>
+				</div>
 			{/if}
 		{/if}
 
-		{#if isGoogle}
-			<a class="import-link" href={resolve('/import')}>⇪ Importar histórico (Letterboxd / IMDb)</a>
-			<details class="settings">
-				<summary>Privacidade</summary>
-				<label>
-					Biblioteca
-					<select
-						value={profile.settings.libraryVisibility}
-						onchange={(e) => void setVisibility('libraryVisibility', e.currentTarget.value)}
-					>
-						<option value="private">Privada</option>
-						<option value="mutuals">Só conexões mútuas</option>
-						<option value="public">Pública</option>
-					</select>
-				</label>
-				<label class="row">
-					<input
-						type="checkbox"
-						checked={profile.settings.shareLikesWithDuos}
-						onchange={() => void toggleShare()}
-					/>
-					Usar minhas curtidas para encontrar matches com minhas duplas
-				</label>
-				<label>
-					Reviews
-					<select
-						value={profile.settings.reviewVisibility}
-						onchange={(e) => void setVisibility('reviewVisibility', e.currentTarget.value)}
-					>
-						<option value="private">Privadas</option>
-						<option value="mutuals">Só conexões mútuas</option>
-						<option value="public">Públicas</option>
-					</select>
-				</label>
-			</details>
+		{#if isAccount}
+			<button class="settings-link" onclick={() => (showSettings = true)}>
+				⚙ Configurações e privacidade
+			</button>
 		{/if}
 	{:else}
 		<p class="muted">Entrando…</p>
 	{/if}
 </main>
 
+<Sheet open={showEditName} title="Editar nome" onclose={() => (showEditName = false)}>
+	<Input label="Nome de exibição" bind:value={nameInput} maxlength={50} />
+	<Button full onclick={saveName}>Salvar</Button>
+</Sheet>
+
+{#if profile}
+	<Sheet open={showSettings} title="Configurações" onclose={() => (showSettings = false)}>
+		<a class="menu-item" href={resolve('/import')}>⇪ Importar histórico (Letterboxd / IMDb)</a>
+
+		<h3 class="sheet-section">Privacidade</h3>
+		<label class="setting">
+			Biblioteca
+			<select
+				value={profile.settings.libraryVisibility}
+				onchange={(e) => void setVisibility('libraryVisibility', e.currentTarget.value)}
+			>
+				<option value="private">Privada</option>
+				<option value="mutuals">Só conexões mútuas</option>
+				<option value="public">Pública</option>
+			</select>
+		</label>
+		<label class="setting">
+			Reviews
+			<select
+				value={profile.settings.reviewVisibility}
+				onchange={(e) => void setVisibility('reviewVisibility', e.currentTarget.value)}
+			>
+				<option value="private">Privadas</option>
+				<option value="mutuals">Só conexões mútuas</option>
+				<option value="public">Públicas</option>
+			</select>
+		</label>
+		<label class="setting row">
+			<input
+				type="checkbox"
+				checked={profile.settings.shareLikesWithDuos}
+				onchange={() => void toggleShare()}
+			/>
+			Usar minhas curtidas para encontrar matches com minhas duplas
+		</label>
+
+		<Button full variant="danger" onclick={() => void handleLogout()}>Sair da conta</Button>
+	</Sheet>
+{/if}
+
 <style>
 	main {
-		max-width: 28rem;
+		max-width: var(--content-max);
 		margin: 0 auto;
-		padding: 1rem;
-		font-family: system-ui, sans-serif;
-		color: #eee;
+		padding: var(--space-4);
+		color: var(--text);
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: var(--space-5);
 	}
-	.card {
+	.hero {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
+		gap: var(--space-4);
+		padding: var(--space-5) var(--space-4);
+		background:
+			radial-gradient(120% 160% at 0% 0%, var(--accent-soft), transparent 55%),
+			var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
 	}
-	.avatar {
-		width: 4rem;
-		height: 4rem;
-		border-radius: 50%;
-		object-fit: cover;
+	.hero.loading {
+		min-height: 8rem;
 	}
-	.avatar.placeholder {
+	.hero-id {
+		flex: 1;
+		min-width: 0;
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: #333;
-		font-size: 1.6rem;
-		font-weight: 700;
+		flex-direction: column;
+		gap: var(--space-1);
 	}
-	h1 {
-		font-size: 1.4rem;
+	.hero-id h1 {
+		font-size: var(--text-xl);
 		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.handle {
-		color: #e50914;
-		margin: 0.15rem 0 0;
-		font-size: 0.9rem;
+		color: var(--accent);
+		margin: 0;
+		font-size: var(--text-sm);
 	}
-	.tiny {
-		border: none;
-		background: none;
-		color: #888;
-		cursor: pointer;
-		font-size: 0.8rem;
-	}
-	.name-edit {
+	.hero-actions {
 		display: flex;
-		gap: 0.5rem;
-		margin-top: 0.5rem;
-	}
-	.name-edit input {
-		flex: 1;
-		padding: 0.5rem;
-		border: 1px solid #444;
-		border-radius: 0.5rem;
-		background: #1c1c1c;
-		color: #eee;
-	}
-	.name-edit button {
-		padding: 0.5rem 0.9rem;
-		border: none;
-		border-radius: 0.5rem;
-		background: #e50914;
-		color: #fff;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.name-edit button:disabled {
-		opacity: 0.5;
-	}
-	.cta {
-		background: linear-gradient(135deg, rgba(229, 9, 20, 0.12), transparent 60%);
-		border: 1px solid #3a2023;
-		border-radius: 0.75rem;
-		padding: 1rem;
-	}
-	.cta h2 {
-		margin: 0 0 0.4rem;
-		font-size: 1rem;
-	}
-	.cta p {
-		color: #aaa;
-		font-size: 0.85rem;
-		margin: 0 0 0.75rem;
-	}
-	.cta > button {
-		width: 100%;
-		padding: 0.7rem;
-		border: none;
-		border-radius: 0.5rem;
-		background: #fff;
-		color: #333;
-		font-weight: 600;
-		cursor: pointer;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 	.stats {
-		display: flex;
-		gap: 1rem;
-		flex-wrap: wrap;
-		color: #999;
-		font-size: 0.8rem;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: var(--space-2);
 	}
-	.stats strong {
-		color: #eee;
+	.stat {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		padding: var(--space-3) var(--space-1);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+	}
+	.stat strong {
+		font-size: var(--text-lg);
+	}
+	.stat span {
+		font-size: var(--text-xs);
+		color: var(--text-muted);
+		text-align: center;
+	}
+	.cta {
+		background: linear-gradient(135deg, var(--accent-soft), transparent 60%);
+		border: 1px solid #3a2023;
+		border-radius: var(--radius-lg);
+		padding: var(--space-4);
+	}
+	.cta h2 {
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-base);
+	}
+	.cta p {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		margin: 0 0 var(--space-3);
+	}
+	.row {
+		display: flex;
+		gap: var(--space-2);
+		align-items: flex-start;
+	}
+	.row :global(.field) {
+		flex: 1;
+		margin-bottom: 0;
 	}
 	.tabs {
 		display: flex;
-		gap: 0.5rem;
+		gap: var(--space-1);
+		background: var(--surface-2);
+		border-radius: var(--radius-md);
+		padding: var(--space-1);
 	}
 	.tabs button {
 		flex: 1;
-		padding: 0.5rem;
-		border: 1px solid #333;
-		border-radius: 0.5rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		padding: var(--space-2);
+		border: none;
+		border-radius: var(--radius-sm);
 		background: transparent;
-		color: #999;
+		color: var(--text-muted);
 		cursor: pointer;
-		font-size: 0.85rem;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		min-height: 40px;
 	}
 	.tabs button.active {
-		border-color: #e50914;
-		color: #eee;
-		background: rgba(229, 9, 20, 0.1);
-	}
-	.settings {
-		font-size: 0.85rem;
-		color: #aaa;
-	}
-	.settings summary {
-		cursor: pointer;
-		color: #bbb;
-		margin-bottom: 0.5rem;
-	}
-	.settings label {
-		display: block;
-		margin-top: 0.75rem;
-		font-size: 0.8rem;
-	}
-	.settings label.row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.settings select {
-		display: block;
-		margin-top: 0.3rem;
-		background: #1c1c1c;
-		color: #eee;
-		border: 1px solid #444;
-		border-radius: 0.4rem;
-		padding: 0.4rem;
+		background: var(--surface-3);
+		color: var(--text);
 	}
 	.muted {
-		color: #777;
-		font-size: 0.9rem;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
 	}
-	.import-link {
+	.settings-link {
 		display: block;
 		text-align: center;
-		padding: 0.6rem;
-		border: 1px dashed #444;
-		border-radius: 0.5rem;
-		color: #ccc;
-		text-decoration: none;
-		font-size: 0.85rem;
+		padding: var(--space-3);
+		border: 1px dashed var(--border-strong);
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		cursor: pointer;
+		min-height: 44px;
 	}
-	.import-link:hover {
-		border-color: #e50914;
-		color: #eee;
+	.settings-link:hover {
+		border-color: var(--accent);
+		color: var(--text);
 	}
 	.section {
-		font-size: 0.95rem;
-		margin: 0.5rem 0 0;
+		font-size: var(--text-base);
+		margin: var(--space-2) 0 0;
 	}
 	.people {
 		list-style: none;
@@ -627,91 +664,123 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
-		font-size: 0.9rem;
+		gap: var(--space-2);
+		font-size: var(--text-sm);
 	}
 	.people a {
-		color: #eee;
+		color: var(--text);
 	}
 	.mutual {
-		margin-left: 0.5rem;
-		font-size: 0.75rem;
-		color: #4ade80;
+		margin-left: var(--space-2);
+		font-size: var(--text-xs);
+		color: var(--success);
 	}
 	.invite-row {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-2);
+		flex-wrap: wrap;
 	}
 	.invite-actions {
 		display: flex;
-		gap: 0.4rem;
-	}
-	.invite-actions button {
-		border: 1px solid #555;
-		border-radius: 0.4rem;
-		background: transparent;
-		color: #ccc;
-		font-size: 0.75rem;
-		padding: 0.3rem 0.6rem;
-		cursor: pointer;
-	}
-	.invite-actions .decline {
-		border-color: #e50914;
-		color: #e50914;
+		gap: var(--space-2);
 	}
 	.crew-toggle {
-		border: 1px dashed #444;
-		border-radius: 0.5rem;
+		border: 1px dashed var(--border-strong);
+		border-radius: var(--radius-md);
 		background: transparent;
-		color: #ccc;
-		padding: 0.6rem;
+		color: var(--text-muted);
+		padding: var(--space-3);
 		width: 100%;
 		cursor: pointer;
-		font-size: 0.85rem;
+		font-size: var(--text-sm);
+		min-height: 44px;
+	}
+	.crew-toggle:hover {
+		border-color: var(--accent);
+		color: var(--text);
 	}
 	.crew-form {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
-		border: 1px solid #333;
-		border-radius: 0.75rem;
-		padding: 0.75rem;
-	}
-	.crew-form > input {
-		padding: 0.5rem;
-		border: 1px solid #444;
-		border-radius: 0.5rem;
-		background: #1c1c1c;
-		color: #eee;
+		gap: var(--space-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		padding: var(--space-3);
 	}
 	.crew-pick {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.85rem;
-		color: #ccc;
-	}
-	.crew-form > button {
-		padding: 0.6rem;
-		border: none;
-		border-radius: 0.5rem;
-		background: #e50914;
-		color: #fff;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.crew-form > button:disabled {
-		opacity: 0.5;
+		gap: var(--space-2);
+		font-size: var(--text-sm);
+		color: var(--text-muted);
+		min-height: 36px;
 	}
 	.crew-form .muted {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		margin: 0;
 	}
 	.feedback {
-		color: #4ade80;
-		font-size: 0.85rem;
+		color: var(--success);
+		font-size: var(--text-sm);
 		margin: 0;
+	}
+	.empty-state {
+		text-align: center;
+		padding: var(--space-6) var(--space-4);
+		border: 1px dashed var(--border);
+		border-radius: var(--radius-lg);
+		color: var(--text-muted);
+	}
+	.empty-state span {
+		font-size: 2rem;
+	}
+	.empty-state p {
+		margin: var(--space-2) 0 0;
+	}
+	.empty-state .muted {
+		font-size: var(--text-xs);
+	}
+	.menu-item {
+		display: block;
+		padding: var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		color: var(--text);
+		text-decoration: none;
+		font-size: var(--text-sm);
+		margin-bottom: var(--space-4);
+	}
+	.menu-item:hover {
+		border-color: var(--accent);
+	}
+	.sheet-section {
+		font-size: var(--text-sm);
+		color: var(--text-muted);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		margin: 0 0 var(--space-3);
+	}
+	.setting {
+		display: block;
+		margin-bottom: var(--space-3);
+		font-size: var(--text-sm);
+	}
+	.setting.row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.setting select {
+		display: block;
+		width: 100%;
+		margin-top: var(--space-1);
+		background: var(--surface-2);
+		color: var(--text);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		padding: var(--space-2);
+		min-height: 44px;
 	}
 </style>

@@ -67,13 +67,13 @@ Problema: 6 botões competindo na mesma linha.
 
 ### Fase D — Perfil elegante (`/me` e `/u/[handle]`)
 
-- [ ] Header hero: avatar grande, nome, @handle, bio, stats em linha (matches, curtidas, assistidos)
-- [ ] Navegação interna por abas em vez de página única longa: Biblioteca / Assistidos / Reviews / Conexões
-- [ ] Cards de seção com header + "ver tudo" em vez de seções empilhadas
-- [ ] Edição inline com `Sheet` (bottom sheet) em vez de formulários embutidos
-- [ ] Handle com share nativo (`navigator.share`) + QR ou copiar link
-- [ ] Estado vazio bonito (ilustração/ícone + CTA) para biblioteca vazia
-- [ ] Skeleton durante carregamento
+- [x] Header hero: avatar grande, nome, @handle, stats em grid (curtidas, super-likes, matches, assistidos)
+- [x] Navegação interna por abas (segmented control): Curtidos / Assistidos / Conexões com badge de convites pendentes
+- [x] Edição via `Sheet` (bottom sheet) — nome de exibição; configurações e privacidade também num Sheet com "Sair da conta" e link de importação
+- [x] Handle com share nativo (`navigator.share`, fallback copia link com feedback "✓")
+- [x] Estado vazio em Conexões (ícone + mensagem + hint)
+- [x] Skeleton no hero durante carregamento
+- [ ] Cards de seção com header + "ver tudo" (biblioteca/assistidos paginados)
 
 ### Fase E — Home, matches e polish geral
 
