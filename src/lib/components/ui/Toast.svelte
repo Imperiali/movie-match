@@ -24,6 +24,7 @@
 					{t.action.label}
 				</button>
 			{/if}
+			<button class="dismiss" onclick={() => dismiss(t.id)} aria-label="Fechar">✕</button>
 		</div>
 	{/each}
 </div>
@@ -43,6 +44,7 @@
 		pointer-events: none;
 	}
 	.toast {
+		position: relative;
 		width: 100%;
 		text-align: center;
 		padding: var(--space-3) var(--space-4);
@@ -74,6 +76,22 @@
 	}
 	.toast .action:hover {
 		background: rgba(255, 255, 255, 0.16);
+	}
+	.toast .dismiss {
+		position: absolute;
+		top: 0.3rem;
+		right: 0.4rem;
+		border: none;
+		background: none;
+		padding: 0.2rem;
+		color: var(--text-muted, #999);
+		font-size: 0.7rem;
+		line-height: 1;
+		cursor: pointer;
+		pointer-events: auto;
+	}
+	.toast .dismiss:hover {
+		color: var(--text);
 	}
 	@media (min-width: 48rem) {
 		.toasts {

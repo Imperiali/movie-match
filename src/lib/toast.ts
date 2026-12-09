@@ -27,6 +27,6 @@ export function toast(
 	action?: ToastAction
 ) {
 	const id = ++nextId;
-	toasts.update((t) => [...t, { id, message, variant, action }]);
+	toasts.update((t) => [...t, { id, message, variant, action }].slice(-3));
 	setTimeout(() => dismiss(id), ms);
 }
