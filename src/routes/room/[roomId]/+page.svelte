@@ -211,14 +211,60 @@
 	}
 
 	let lastToastedMatch = 0;
-	let copied = $state(false);
+	let copied = $state<'code' | 'link' | null>(null);
+	let canNativeShare = $state(false);
+	let showShare = $state(false);
+
+	function inviteLink(): string {
+		return `${location.origin}/join/${room?.code}`;
+	}
+
+	function inviteText(): string {
+		const name = room?.name || (room?.mediaType === 'movie' ? 'Filmes' : 'Séries');
+		return `Vem pro Movie Match! Entre na sala "${name}" com o código ${room?.code}:`;
+	}
+
+	function flashCopied(kind: 'code' | 'link') {
+		copied = kind;
+		setTimeout(() => (copied = null), 2000);
+	}
+
 	async function copyCode() {
 		if (!room) return;
-		const link = `${location.origin}/join/${room.code}`;
-		await navigator.clipboard.writeText(link);
+		await navigator.clipboard.writeText(room.code);
+		toast('Código da sala copiado', 'success');
+		flashCopied('code');
+	}
+
+	async function copyLink() {
+		if (!room) return;
+		await navigator.clipboard.writeText(inviteLink());
 		toast('Link de convite copiado', 'success');
-		copied = true;
-		setTimeout(() => (copied = false), 2000);
+		flashCopied('link');
+	}
+
+	function shareWhatsApp() {
+		const text = `${inviteText()} ${inviteLink()}`;
+		showShare = false;
+		window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+	}
+
+	function shareTelegram() {
+		const url = `https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent(inviteText())}`;
+		showShare = false;
+		window.open(url, '_blank');
+	}
+
+	async function shareNative() {
+		if (!room) return;
+		showShare = false;
+		if (navigator.share) {
+			await navigator
+				.share({ title: 'Movie Match', text: inviteText(), url: inviteLink() })
+				.catch(() => {});
+		} else {
+			await copyLink();
+		}
 	}
 
 	const ONLINE_WINDOW_MS = 3 * 60 * 1000;
@@ -356,6 +402,7 @@
 		let unsubRoom: (() => void) | undefined;
 		// Presença: heartbeat a cada 60s; o indicador usa lastSeenAt < 3min
 		const heartbeat = setInterval(() => void touchMember(roomId, true), 60_000);
+		canNativeShare = !!navigator.share;
 		void (async () => {
 			room = await getRoom(roomId);
 			if (!room) {
@@ -471,10 +518,35 @@
 					{/if}
 				</h1>
 				{#if room.code}
-					<button class="code" onclick={copyCode} title="Copiar código">
-						{room.code}
-						{copied ? '✓' : '⧉'}
-					</button>
+					<div class="invite-share">
+						<button class="code" onclick={copyCode} title="Copiar código da sala">
+							{room.code}
+							{copied === 'code' ? '✓' : '⧉'}
+						</button>
+						<div class="share-menu-wrap">
+							<button
+								class="share-btn"
+								onclick={() => (showShare = !showShare)}
+								aria-expanded={showShare}
+							>
+								⤴ Compartilhar
+							</button>
+							{#if showShare}
+								<div class="share-menu">
+									<button class="share-item" onclick={() => void copyLink()}>
+										{copied === 'link' ? '✓ Link copiado' : '⧉ Copiar link'}
+									</button>
+									<button class="share-item" onclick={shareWhatsApp}>WhatsApp</button>
+									<button class="share-item" onclick={shareTelegram}>Telegram</button>
+									{#if canNativeShare}
+										<button class="share-item" onclick={() => void shareNative()}>
+											Compartilhar…
+										</button>
+									{/if}
+								</div>
+							{/if}
+						</div>
+					</div>
 				{/if}
 			</div>
 			<p class="members">
@@ -637,6 +709,56 @@
 		font-size: 0.9rem;
 		letter-spacing: 0.1em;
 		cursor: pointer;
+	}
+	.invite-share {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
+	}
+	.share-menu-wrap {
+		position: relative;
+	}
+	.share-btn {
+		border: 1px solid #444;
+		border-radius: 999px;
+		background: transparent;
+		color: #bbb;
+		padding: 0.25rem 0.7rem;
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+	.share-btn:hover {
+		border-color: #777;
+		color: #eee;
+	}
+	.share-menu {
+		position: absolute;
+		top: calc(100% + 0.35rem);
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		flex-direction: column;
+		min-width: 9.5rem;
+		background: #1c1c1c;
+		border: 1px solid #333;
+		border-radius: 0.6rem;
+		overflow: hidden;
+		z-index: 10;
+	}
+	.share-item {
+		border: none;
+		background: transparent;
+		color: #ccc;
+		padding: 0.55rem 0.9rem;
+		font-size: 0.8rem;
+		text-align: left;
+		cursor: pointer;
+	}
+	.share-item:hover {
+		background: #262626;
+		color: #eee;
 	}
 	.members {
 		color: #888;
