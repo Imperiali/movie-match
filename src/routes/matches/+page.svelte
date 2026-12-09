@@ -17,6 +17,7 @@
 	import { posterUrl } from '#lib/tmdb/client';
 	import TitleModal from '#lib/components/TitleModal.svelte';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { toast } from '#lib/toast';
 	import type { MediaType, RoomMatch, UserProfile } from '#lib/types';
 
 	interface RoomGroup {
@@ -94,11 +95,13 @@
 		await updateDoc(doc(db, 'rooms', group.roomId, 'matches', matchId), {
 			queuedAt: new Date()
 		});
+		toast('Marcado para assistir', 'success');
 	}
 
 	/** "Assistido": confirmação individual — sai da lista de pendentes. */
 	async function watched(group: RoomGroup, matchId: string) {
 		await confirmWatched(group.roomId, Number(matchId));
+		toast('Assistido', 'success');
 		groups = groups
 			.map((g) =>
 				g.roomId === group.roomId ? { ...g, matches: g.matches.filter((m) => m.id !== matchId) } : g
@@ -155,6 +158,7 @@
 						<article>
 							<button
 								class="poster"
+								aria-label="Detalhes de {match.title}"
 								onclick={() =>
 									(detail = {
 										mediaType: group.mediaType,
@@ -169,13 +173,32 @@
 									<span class="no-poster">{match.title}</span>
 								{/if}
 							</button>
-							<p class="title">{match.title}</p>
+							<p class="title" title={match.title}>{match.title}</p>
 							<div class="actions">
-								<button onclick={() => void pick(group, match.id)}>Vamos ver esse</button>
-								<button class="watched-btn" onclick={() => void watched(group, match.id)}>
-									Assistido
+								<button
+									class="pick"
+									title="Vamos ver esse"
+									aria-label="Vamos ver esse"
+									onclick={() => void pick(group, match.id)}
+								>
+									▶
 								</button>
-								<button class="dismiss" onclick={() => void dismiss(group, match.id)}>✕</button>
+								<button
+									class="watched-btn"
+									title="Marcar como assistido"
+									aria-label="Marcar como assistido"
+									onclick={() => void watched(group, match.id)}
+								>
+									✓
+								</button>
+								<button
+									class="dismiss"
+									title="Ocultar desta lista"
+									aria-label="Ocultar desta lista"
+									onclick={() => void dismiss(group, match.id)}
+								>
+									✕
+								</button>
 							</div>
 						</article>
 					{/each}
@@ -206,19 +229,29 @@
 		font-size: var(--text-xl);
 	}
 	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		font-size: var(--text-base);
 		margin: var(--space-5) 0 var(--space-3);
 	}
 	h2 a {
 		color: var(--text);
 		text-decoration: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	h2 a:hover {
+		color: var(--accent);
 	}
 	.count {
 		font-size: var(--text-xs);
+		font-weight: 700;
 		background: var(--accent);
+		color: #fff;
 		border-radius: var(--radius-full);
 		padding: 0.1rem 0.5rem;
-		vertical-align: middle;
 	}
 	.row {
 		display: flex;
@@ -228,7 +261,8 @@
 		scroll-snap-type: x proximity;
 	}
 	article {
-		flex: 0 0 7.5rem;
+		flex: none;
+		width: 7.5rem;
 		scroll-snap-align: start;
 	}
 	.poster {
@@ -270,26 +304,44 @@
 	}
 	.actions {
 		display: flex;
+		justify-content: space-between;
 		gap: var(--space-1);
 	}
 	.actions button {
-		flex: 1;
-		font-size: var(--text-xs);
-		padding: var(--space-1) var(--space-2);
+		width: 34px;
+		height: 34px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.85rem;
 		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-full);
 		background: var(--surface-2);
-		color: var(--text);
+		color: var(--text-muted);
 		cursor: pointer;
-		min-height: 32px;
+		transition:
+			border-color 0.15s,
+			color 0.15s,
+			transform 0.1s;
 	}
-	.actions .dismiss {
-		flex: 0 0 auto;
-		color: var(--text-faint);
+	.actions button:active {
+		transform: scale(0.92);
 	}
-	.actions .watched-btn {
+	.actions .pick {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+		color: var(--accent);
+	}
+	.actions .pick:hover {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.actions .watched-btn:hover {
 		border-color: var(--success);
 		color: var(--success);
+	}
+	.actions .dismiss:hover {
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	a {
 		color: var(--accent);
