@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './app';
 import { ensureSignedIn } from './auth';
+import { watchedKey } from './watched';
 import { watchProviders } from '#lib/tmdb/client';
 import { decadeKey, decayFactor, SWIPE_WEIGHTS } from '#lib/taste';
 import type { MediaType, Member, RoomMatch, Swipe, SwipeDirection } from '#lib/types';
@@ -244,7 +245,81 @@ export async function recordSwipe(
 		return null;
 	});
 
+	// Amei + alguém da sala já assistiu → match por sobreposição (fora da
+	// transação: depende de N leituras em diários alheios).
+	if (direction === 'up' && !match) {
+		void matchSuperLikeAgainstWatched(roomId, movieId, meta).catch(() => {});
+	}
+
 	return match;
+}
+
+/**
+ * Cria/atualiza um match juntando os uids envolvidos (quem amou + quem já
+ * assistiu). Se o match já existe, só funde os votantes — matchedAt e
+ * origin originais são preservados.
+ */
+export async function createOverlapMatch(
+	roomId: string,
+	movieId: number,
+	meta: SwipeTitleMeta,
+	voterIds: string[]
+): Promise<void> {
+	const { uid } = await ensureSignedIn();
+	const ref = doc(db, 'rooms', roomId, 'matches', String(movieId));
+	const existing = await getDoc(ref);
+	if (existing.exists()) {
+		const merged = [...new Set([...(existing.data().voterIds as string[]), ...voterIds])];
+		if (merged.length === (existing.data().voterIds as string[]).length) return;
+		await setDoc(ref, { voterIds: merged }, { merge: true });
+		return;
+	}
+	const providers = (await watchProviders(meta.mediaType, movieId)).map((p) => ({
+		providerId: p.provider_id,
+		name: p.provider_name,
+		logoPath: p.logo_path
+	}));
+	const matchData: RoomMatch = {
+		movieId,
+		title: meta.title,
+		posterPath: meta.posterPath,
+		voterIds: [...new Set(voterIds)],
+		providers,
+		matchedAt: serverTimestamp() as RoomMatch['matchedAt'],
+		watched: false,
+		origin: 'watched'
+	};
+	await setDoc(ref, matchData);
+	await setDoc(doc(db, 'users', uid), { 'stats.matches': increment(1) }, { merge: true });
+}
+
+/**
+ * Um super-like procura membros ativos que já assistiram ao título.
+ * Entradas cuja visibilidade a rules não deixa ler simplesmente não contam.
+ */
+async function matchSuperLikeAgainstWatched(
+	roomId: string,
+	movieId: number,
+	meta: SwipeTitleMeta
+): Promise<void> {
+	const { uid } = await ensureSignedIn();
+	const members = await getDocs(collection(db, 'rooms', roomId, 'members'));
+	const watchers = await Promise.all(
+		members.docs.map(async (d) => {
+			if (d.id === uid || !(d.data() as Member).isActive) return null;
+			try {
+				const w = await getDoc(
+					doc(db, 'users', d.id, 'watched', watchedKey(meta.mediaType, movieId))
+				);
+				return w.exists() ? d.id : null;
+			} catch {
+				return null; // visibilidade privada/mutuals — a rules nega e pulamos
+			}
+		})
+	);
+	const voterIds = [uid, ...watchers.filter((w): w is string => w !== null)];
+	if (voterIds.length < 2) return;
+	await createOverlapMatch(roomId, movieId, meta, voterIds);
 }
 
 /** Desfaz o último swipe — apenas dislikes podem ser revertidos (regra de produto). */

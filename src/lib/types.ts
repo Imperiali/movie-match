@@ -67,7 +67,7 @@ export interface RoomMatch {
 	matchedAt: Timestamp;
 	watched: boolean;
 	watchedAt?: Timestamp;
-	origin?: 'swipe' | 'library'; // ausente = 'swipe' (matches antigos)
+	origin?: 'swipe' | 'library' | 'watched'; // ausente = 'swipe' (matches antigos)
 	watchedBy?: string[];
 	ratedBy?: string[]; // quem já avaliou — revela notas quando ⊇ watchedBy
 	ratingsRevealed?: boolean;

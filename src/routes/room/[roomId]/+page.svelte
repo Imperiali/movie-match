@@ -14,6 +14,7 @@
 		getMySwipes,
 		leaveRoom,
 		recordSwipe,
+		createOverlapMatch,
 		subscribeMatches,
 		subscribeMembers,
 		subscribeSuperLikes,
@@ -191,14 +192,26 @@
 			label: 'Avaliar ★',
 			onClick: () => (detailTitle = title)
 		});
-		void markWatchedTitle({
-			tmdbId: title.id,
-			mediaType: room?.mediaType ?? 'movie',
+		const meta = {
 			title: title.title ?? title.name ?? '',
 			posterPath: title.poster_path ?? '',
+			mediaType: room?.mediaType ?? 'movie',
 			genreIds: title.genre_ids ?? [],
 			year: titleYear(title),
-			originalLanguage: title.original_language
+			originalLanguage: title.original_language,
+			voteAverage: title.vote_average
+		};
+		// Amei de outro membro + meu "já vi" → match (o caminho inverso — meu
+		// amei contra o diário dos outros — fica dentro de recordSwipe).
+		const lovers = superLikes
+			.filter((s) => s.movieId === title.id && s.uid !== auth.currentUser?.uid)
+			.map((s) => s.uid);
+		if (lovers.length) {
+			void createOverlapMatch(roomId, title.id, meta, lovers).catch(() => {});
+		}
+		void markWatchedTitle({
+			tmdbId: title.id,
+			...meta
 		}).catch(() => {
 			watchedIds.delete(title.id);
 			toast('Não foi possível marcar como assistido', 'error');
