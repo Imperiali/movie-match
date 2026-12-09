@@ -124,23 +124,24 @@
 		inset: 0;
 		display: grid;
 		place-content: center;
-		gap: 1rem;
+		gap: var(--space-4);
 		text-align: center;
-		border: 2px dashed #333;
-		border-radius: 1rem;
-		color: #888;
+		border: 2px dashed var(--border);
+		border-radius: var(--radius-lg);
+		color: var(--text-muted);
 	}
 	.actions {
 		display: flex;
-		gap: 1.5rem;
+		gap: var(--space-5);
+		padding-bottom: var(--safe-bottom);
 	}
 	.actions button {
 		width: 3.5rem;
 		height: 3.5rem;
-		border-radius: 50%;
-		border: 2px solid #444;
-		background: #1c1c1c;
-		color: #eee;
+		border-radius: var(--radius-full);
+		border: 2px solid var(--border-strong);
+		background: var(--surface-2);
+		color: var(--text);
 		font-size: 1.4rem;
 		cursor: pointer;
 	}
@@ -149,40 +150,41 @@
 		cursor: default;
 	}
 	.actions .nope {
-		color: #f87171;
-		border-color: #f87171;
+		color: var(--danger);
+		border-color: var(--danger);
 	}
 	.actions .like {
-		color: #4ade80;
-		border-color: #4ade80;
+		color: var(--success);
+		border-color: var(--success);
 	}
 	.actions .info {
-		color: #9ca3af;
-		border-color: #9ca3af;
+		color: var(--text-muted);
+		border-color: var(--text-muted);
 		width: 2.8rem;
 		height: 2.8rem;
 		font-size: 1.1rem;
 	}
 	.actions .super {
-		color: #60a5fa;
-		border-color: #60a5fa;
+		color: var(--super);
+		border-color: var(--super);
 		width: 2.8rem;
 		height: 2.8rem;
 		font-size: 1.1rem;
 	}
 	.actions .seen {
-		color: #f9a8d4;
-		border-color: #f9a8d4;
+		color: var(--seen);
+		border-color: var(--seen);
 		width: 2.8rem;
 		height: 2.8rem;
 		font-size: 1.1rem;
 	}
 	.empty button {
 		padding: 0.6rem 1.2rem;
-		border-radius: 0.5rem;
+		border-radius: var(--radius-md);
 		border: none;
-		background: #e50914;
+		background: var(--accent);
 		color: #fff;
 		cursor: pointer;
+		min-height: 44px;
 	}
 </style>

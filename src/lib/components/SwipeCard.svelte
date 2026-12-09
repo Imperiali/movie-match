@@ -132,10 +132,10 @@
 	.card {
 		position: absolute;
 		inset: 0;
-		border-radius: 1rem;
+		border-radius: var(--radius-lg);
 		overflow: hidden;
-		background: #1c1c1c;
-		box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+		background: var(--surface-2);
+		box-shadow: var(--shadow-card);
 		touch-action: none;
 		user-select: none;
 		transition: transform 0.22s ease-out;
@@ -154,26 +154,26 @@
 		height: 100%;
 		display: grid;
 		place-items: center;
-		color: #666;
+		color: var(--text-faint);
 	}
 	.overlay {
 		position: absolute;
 		inset: auto 0 0 0;
-		padding: 1rem;
+		padding: var(--space-4);
 		background: linear-gradient(transparent, rgba(0, 0, 0, 0.92) 45%);
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.3rem;
+		font-size: var(--text-xl);
 	}
 	.meta {
 		margin: 0.15rem 0 0.4rem;
 		color: #ccc;
-		font-size: 0.9rem;
+		font-size: var(--text-sm);
 	}
 	.overview {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--text-xs);
 		color: #bbb;
 		display: -webkit-box;
 		line-clamp: 3;
@@ -193,20 +193,20 @@
 	}
 	.stamp.like {
 		left: 1.2rem;
-		color: #4ade80;
-		border-color: #4ade80;
+		color: var(--success);
+		border-color: var(--success);
 		transform: rotate(-15deg);
 	}
 	.stamp.nope {
 		right: 1.2rem;
-		color: #f87171;
-		border-color: #f87171;
+		color: var(--danger);
+		border-color: var(--danger);
 		transform: rotate(15deg);
 	}
 	.stamp.super {
 		left: 50%;
 		transform: translateX(-50%);
-		color: #60a5fa;
-		border-color: #60a5fa;
+		color: var(--super);
+		border-color: var(--super);
 	}
 </style>

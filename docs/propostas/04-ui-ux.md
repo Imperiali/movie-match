@@ -27,12 +27,12 @@ O app funciona bem, mas a interface é simples e "sem vida":
 
 Base para todas as outras fases. Sem ela, cada tela nova sai com estilo diferente.
 
-- [ ] Tokens em `app.css`: cores (bg, surface, border, text, accent, success/danger), escala tipográfica, spacing, radius, shadows, z-index
+- [x] Tokens em `app.css`: cores (bg, surface, border, text, accent, success/danger), escala tipográfica, spacing, radius, shadows, z-index
 - [ ] Tipografia: fonte display para títulos (ex.: sistema ou uma Google Font), escala `clamp()` fluida
-- [ ] Componentes base em `src/lib/components/ui/`: `Button` (variantes primary/ghost/icon), `Input`, `Sheet` (bottom sheet mobile / modal desktop), `Avatar`, `Badge`, `Skeleton`
-- [ ] Bottom navigation em mobile (Início / Matches / Perfil), top nav só em desktop ≥768px
-- [ ] Safe-area insets + `100dvh` para layout de viewport
-- [ ] Estados de foco visíveis (`:focus-visible`) — acessibilidade
+- [x] Componentes base em `src/lib/components/ui/`: `Button` (primary/ghost/danger/icon), `Input`, `Sheet` (bottom sheet), `Avatar`, `Badge`, `Skeleton`
+- [x] Bottom navigation em mobile (Início / Matches / Perfil), top nav só em desktop ≥768px
+- [x] Safe-area insets (`env(safe-area-inset-*)`) no layout, bottom nav e ações do deck
+- [x] Estados de foco visíveis (`:focus-visible`) — acessibilidade
 
 ### Fase B — Tela de login dedicada (`/login`)
 

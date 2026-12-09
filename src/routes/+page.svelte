@@ -17,6 +17,10 @@
 	import { getLocalRooms } from '#lib/localRooms';
 	import { signInWithGoogle, user } from '#lib/firebase/auth';
 	import CreateRoomModal from '#lib/components/CreateRoomModal.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import { onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
@@ -201,7 +205,7 @@
 							<div class="crew-card">
 								<span class="crew-name">
 									👥 {g.name}
-									{#if g.newMatches}<span class="badge">{g.newMatches}</span>{/if}
+									{#if g.newMatches}<Badge>{g.newMatches}</Badge>{/if}
 								</span>
 								<span class="crew-tabs">
 									{#each ['movie', 'tv'] as const as media (media)}
@@ -237,6 +241,10 @@
 				{:else}
 					{#if roomsLoaded}
 						<li class="empty">Nenhuma sala {roomsTab === 'active' ? 'ativa' : 'arquivada'}.</li>
+					{:else}
+						{#each [0, 1, 2] as i (i)}
+							<li><Skeleton height="2.75rem" radius="var(--radius-md)" /></li>
+						{/each}
 					{/if}
 				{/each}
 			</ul>
@@ -258,29 +266,24 @@
 		</section>
 	{/if}
 
-	<label>
-		Seu apelido
-		<input bind:value={nickname} placeholder="Ex.: Igor" maxlength="30" />
-	</label>
+	<Input label="Seu apelido" bind:value={nickname} placeholder="Ex.: Igor" maxlength={30} />
 
 	<section>
-		<button onclick={() => (showCreate = true)}>Criar sala</button>
+		<Button full onclick={() => (showCreate = true)}>Criar sala</Button>
 	</section>
 
 	<div class="divider">ou</div>
 
 	<section>
 		<h2>Entrar numa sala</h2>
-		<label>
-			Código da sala
-			<input
-				bind:value={joinCode}
-				placeholder="Ex.: AB12CD"
-				maxlength="6"
-				style="text-transform: uppercase"
-			/>
-		</label>
-		<button onclick={handleJoin} disabled={busy}>Entrar</button>
+		<Input
+			label="Código da sala"
+			bind:value={joinCode}
+			placeholder="Ex.: AB12CD"
+			maxlength={6}
+			style="text-transform: uppercase"
+		/>
+		<Button full onclick={handleJoin} disabled={busy}>Entrar</Button>
 	</section>
 
 	{#if error}
@@ -291,9 +294,9 @@
 		{#if $user && !$user.isAnonymous}
 			<p class="signed-in">Conectado como {$user.displayName ?? $user.email}</p>
 		{:else}
-			<button class="google" onclick={handleGoogle} disabled={busy}>
+			<Button full variant="ghost" onclick={handleGoogle} disabled={busy}>
 				Entrar com Google (opcional)
-			</button>
+			</Button>
 			<p class="hint">Sem login, você entra de forma anônima — só o apelido é necessário.</p>
 		{/if}
 	</footer>
@@ -323,43 +326,50 @@
 					<span class="status">{status}</span>
 				{/if}
 				{#if card.newMatches}
-					<span class="badge">{card.newMatches} novo{card.newMatches > 1 ? 's' : ''}</span>
+					<Badge>{card.newMatches} novo{card.newMatches > 1 ? 's' : ''}</Badge>
 				{/if}
 				<span class="members">{card.memberCount}👤</span>
 				<span class="arrow">→</span>
 			</a>
-			<button
-				class="actions-toggle"
+			<Button
+				variant="ghost"
+				size="sm"
 				onclick={() =>
 					(expandedRoom = expandedRoom === card.userRoom.roomId ? '' : card.userRoom.roomId)}
 				aria-label="Ações da sala"
 			>
 				⋯
-			</button>
+			</Button>
 		</div>
 
 		{#if expandedRoom === card.userRoom.roomId}
 			<div class="room-actions">
-				<button onclick={() => void toggleFlag(card, 'pinned')}>
+				<Button variant="ghost" size="sm" onclick={() => void toggleFlag(card, 'pinned')}>
 					{card.userRoom.pinned ? 'Desafixar' : 'Fixar'}
-				</button>
-				<button onclick={() => void toggleFlag(card, 'archived')}>
+				</Button>
+				<Button variant="ghost" size="sm" onclick={() => void toggleFlag(card, 'archived')}>
 					{card.userRoom.archived ? 'Desarquivar' : 'Arquivar'}
-				</button>
-				<button onclick={() => void handleLeave(card)}>Sair</button>
+				</Button>
+				<Button variant="ghost" size="sm" onclick={() => void handleLeave(card)}>Sair</Button>
 				{#if isCreator}
-					<button
+					<Button
+						variant="ghost"
+						size="sm"
 						onclick={() => {
 							renamingRoom = card.userRoom.roomId;
 							renameValue = card.room?.name ?? '';
 						}}
 					>
 						Renomear
-					</button>
+					</Button>
 					{#if !status}
-						<button class="danger" onclick={() => void handleFinish(card)}>Encerrar</button>
+						<Button variant="danger" size="sm" onclick={() => void handleFinish(card)}>
+							Encerrar
+						</Button>
 					{:else if card.room?.mode === 'single_session'}
-						<button onclick={() => void handleReopen(card)}>Reabrir como contínua</button>
+						<Button variant="ghost" size="sm" onclick={() => void handleReopen(card)}>
+							Reabrir como contínua
+						</Button>
 					{/if}
 				{/if}
 			</div>
@@ -367,7 +377,7 @@
 			{#if renamingRoom === card.userRoom.roomId}
 				<div class="rename-row">
 					<input bind:value={renameValue} placeholder="Nome da sala" maxlength="40" />
-					<button onclick={() => void handleRename(card)}>OK</button>
+					<Button variant="ghost" size="sm" onclick={() => void handleRename(card)}>OK</Button>
 				</div>
 			{/if}
 
@@ -376,15 +386,16 @@
 					{#each card.members.filter((m) => m.uid !== $user?.uid) as m (m.uid)}
 						<li>
 							{m.nickname}
-							<button
-								class="danger"
+							<Button
+								variant="danger"
+								size="sm"
 								onclick={() =>
 									void removeMember(card.userRoom.roomId, m.uid).then(() => {
 										card.members = card.members.filter((x) => x.uid !== m.uid);
 									})}
 							>
 								remover
-							</button>
+							</Button>
 						</li>
 					{/each}
 				</ul>
@@ -395,144 +406,110 @@
 
 <style>
 	main {
-		max-width: 28rem;
+		max-width: var(--content-max);
 		margin: 0 auto;
-		padding: 2rem 1rem;
-		font-family: system-ui, sans-serif;
-		color: #eee;
+		padding: var(--space-6) var(--space-4);
+		color: var(--text);
 	}
 	.tagline {
-		color: #aaa;
-		margin-bottom: 2rem;
-	}
-	label {
-		display: block;
-		margin-bottom: 1rem;
-		font-size: 0.9rem;
-	}
-	input:not([type]) {
-		display: block;
-		width: 100%;
-		margin-top: 0.25rem;
-		padding: 0.6rem;
-		border-radius: 0.5rem;
-		border: 1px solid #444;
-		background: #1c1c1c;
-		color: #eee;
-		font-size: 1rem;
+		color: var(--text-muted);
+		margin-bottom: var(--space-6);
 	}
 	section {
-		margin-bottom: 1.5rem;
+		margin-bottom: var(--space-5);
 	}
 	h2 {
-		font-size: 1.1rem;
-		margin-bottom: 0.75rem;
-	}
-	main > section > button,
-	footer .google {
-		width: 100%;
-		padding: 0.75rem;
-		border: none;
-		border-radius: 0.5rem;
-		background: #e50914;
-		color: #fff;
-		font-size: 1rem;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	button:disabled {
-		opacity: 0.5;
+		font-size: var(--text-lg);
+		margin-bottom: var(--space-3);
 	}
 	.divider {
 		text-align: center;
-		color: #666;
-		margin: 0.5rem 0 1.25rem;
+		color: var(--text-faint);
+		margin: var(--space-2) 0 var(--space-5);
 	}
 	.error {
-		color: #ff6b6b;
+		color: var(--danger);
 	}
 	footer {
-		margin-top: 2rem;
+		margin-top: var(--space-6);
 		text-align: center;
 	}
-	.google {
-		background: #fff;
-		color: #333;
-	}
 	.signed-in {
-		color: #aaa;
+		color: var(--text-muted);
 	}
 	.hint {
-		color: #666;
-		font-size: 0.85rem;
-		margin-top: 0.5rem;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+		margin-top: var(--space-2);
 	}
 	.my-rooms-section {
-		background: linear-gradient(135deg, rgba(229, 9, 20, 0.12), transparent 60%);
+		background: linear-gradient(135deg, var(--accent-soft), transparent 60%);
 		border: 1px solid #3a2023;
-		border-radius: 0.75rem;
-		padding: 1rem;
-		margin-bottom: 1.5rem;
+		border-radius: var(--radius-lg);
+		padding: var(--space-4);
+		margin-bottom: var(--space-5);
 	}
 	.tabs {
 		display: flex;
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
+		gap: var(--space-2);
+		margin-bottom: var(--space-3);
 	}
 	.tabs button {
 		flex: 1;
-		padding: 0.35rem;
-		border: 1px solid #333;
-		border-radius: 0.4rem;
+		padding: var(--space-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
 		background: transparent;
-		color: #999;
-		font-size: 0.8rem;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
 		cursor: pointer;
+		min-height: 36px;
 	}
 	.tabs button.active {
-		border-color: #e50914;
-		color: #eee;
+		border-color: var(--accent);
+		color: var(--text);
 	}
 	.duo-label {
-		font-size: 0.7rem;
+		font-size: var(--text-xs);
 		text-transform: uppercase;
 		letter-spacing: 0.1em;
 		color: #f5b7b1;
-		margin: 0.75rem 0 0.4rem;
+		margin: var(--space-3) 0 var(--space-2);
 	}
 	.crew-card {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: var(--space-2);
 		padding: 0.65rem 0.8rem;
-		border: 1px solid #333;
-		border-radius: 0.5rem;
-		background: #161616;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--surface);
 	}
 	.crew-name {
 		flex: 1;
 		font-weight: 700;
-		font-size: 0.9rem;
+		font-size: var(--text-sm);
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 	}
 	.crew-tabs {
 		display: flex;
-		gap: 0.4rem;
+		gap: var(--space-2);
 	}
 	.crew-tabs button {
-		border: 1px solid #444;
-		border-radius: 0.4rem;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
 		background: transparent;
-		color: #ccc;
-		font-size: 0.75rem;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
 		padding: 0.3rem 0.6rem;
 		cursor: pointer;
+		min-height: 36px;
 	}
 	.crew-tabs button:hover {
-		border-color: #e50914;
-		color: #eee;
+		border-color: var(--accent);
+		color: var(--text);
 	}
 	.my-rooms {
 		list-style: none;
@@ -540,35 +517,36 @@
 		margin: 0;
 	}
 	.my-rooms li {
-		margin-bottom: 0.4rem;
+		margin-bottom: var(--space-2);
 	}
 	.room-row {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 	}
 	.pin {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 	.room-link {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: var(--space-2);
 		flex: 1;
 		padding: 0.65rem 0.8rem;
-		border: 1px solid #333;
-		border-radius: 0.5rem;
-		background: #161616;
-		color: #eee;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--surface);
+		color: var(--text);
 		text-decoration: none;
 		transition: border-color 0.15s;
 		min-width: 0;
+		min-height: 44px;
 	}
 	.my-rooms li.finished .room-link {
 		opacity: 0.55;
 	}
 	.room-link:hover {
-		border-color: #e50914;
+		border-color: var(--accent);
 	}
 	.icon {
 		font-size: 1.1rem;
@@ -583,92 +561,61 @@
 	}
 	.room-code .code {
 		font-weight: 400;
-		color: #777;
-		font-size: 0.75rem;
-		margin-left: 0.4rem;
+		color: var(--text-faint);
+		font-size: var(--text-xs);
+		margin-left: var(--space-2);
 	}
 	.status {
-		font-size: 0.7rem;
-		color: #999;
-		border: 1px solid #444;
-		border-radius: 0.3rem;
+		font-size: var(--text-xs);
+		color: var(--text-muted);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
 		padding: 0.1rem 0.35rem;
 	}
-	.badge {
-		background: #e50914;
-		color: #fff;
-		font-size: 0.7rem;
-		font-weight: 700;
-		border-radius: 1rem;
-		padding: 0.15rem 0.5rem;
-	}
 	.members {
-		font-size: 0.75rem;
-		color: #888;
+		font-size: var(--text-xs);
+		color: var(--text-muted);
 	}
 	.arrow {
-		color: #e50914;
+		color: var(--accent);
 		font-weight: 700;
 	}
 	.empty {
-		color: #777;
-		font-size: 0.85rem;
-		padding: 0.5rem;
-	}
-	.actions-toggle {
-		border: 1px solid #333;
-		border-radius: 0.5rem;
-		background: transparent;
-		color: #aaa;
-		padding: 0.5rem 0.7rem;
-		cursor: pointer;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+		padding: var(--space-2);
 	}
 	.room-actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
-		padding: 0.5rem 0 0.25rem;
-	}
-	.room-actions button,
-	.rename-row button,
-	.member-list button {
-		border: 1px solid #555;
-		border-radius: 0.4rem;
-		background: transparent;
-		color: #ccc;
-		font-size: 0.75rem;
-		padding: 0.3rem 0.6rem;
-		cursor: pointer;
-	}
-	.room-actions .danger,
-	.member-list .danger {
-		border-color: #e50914;
-		color: #e50914;
+		gap: var(--space-2);
+		padding: var(--space-2) 0 var(--space-1);
 	}
 	.rename-row {
 		display: flex;
-		gap: 0.4rem;
-		padding: 0.4rem 0;
+		gap: var(--space-2);
+		padding: var(--space-2) 0;
 	}
 	.rename-row input {
 		flex: 1;
-		padding: 0.4rem;
-		border: 1px solid #444;
-		border-radius: 0.4rem;
-		background: #1c1c1c;
-		color: #eee;
+		padding: var(--space-2);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		color: var(--text);
+		min-height: 36px;
 	}
 	.member-list {
 		list-style: none;
-		padding: 0.25rem 0;
+		padding: var(--space-1) 0;
 		margin: 0;
-		font-size: 0.8rem;
-		color: #aaa;
+		font-size: var(--text-sm);
+		color: var(--text-muted);
 	}
 	.member-list li {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 0.2rem 0;
+		padding: var(--space-1) 0;
 	}
 </style>
