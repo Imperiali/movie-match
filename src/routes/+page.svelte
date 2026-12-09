@@ -67,6 +67,14 @@
 		});
 	});
 
+	// Landing só para visitante novo: sem conta e sem histórico de salas.
+	const hasHistory = $derived(localRooms.length > 0 || roomCards.length > 0);
+	const showLanding = $derived(!($user && !$user.isAnonymous) && !hasHistory);
+
+	function scrollToStart() {
+		document.getElementById('comecar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	}
+
 	const duoCards = $derived(
 		roomCards.filter((c) => (c.userRoom.kind ?? c.room?.kind) === 'duo' && !c.userRoom.archived)
 	);
@@ -179,9 +187,60 @@
 </svelte:head>
 
 <main>
-	<p class="tagline">Decidam juntos o que assistir. Swipe até dar match.</p>
+	{#if showLanding}
+		<section class="landing">
+			<div class="deck-demo" aria-hidden="true">
+				<div class="demo-card c1">🎬</div>
+				<div class="demo-card c2">🍿</div>
+				<div class="demo-card c3">❤️</div>
+			</div>
 
-	{#if roomCards.length || !roomsLoaded}
+			<h1 class="landing-title">
+				O que vamos <span class="accent">assistir</span> hoje?
+			</h1>
+			<p class="landing-sub">
+				Crie uma sala, convide todo mundo e decidam juntos — cada um dá swipe nos
+				filmes e séries e o match aparece quando os gostos batem.
+			</p>
+
+			<ol class="steps">
+				<li>
+					<span class="step-num">1</span>
+					<div>
+						<strong>Crie uma sala</strong>
+						<p>Filmes ou séries, sessão única ou grupo recorrente.</p>
+					</div>
+				</li>
+				<li>
+					<span class="step-num">2</span>
+					<div>
+						<strong>Mande o link</strong>
+						<p>Amigos entram com um código — sem cadastro obrigatório.</p>
+					</div>
+				</li>
+				<li>
+					<span class="step-num">3</span>
+					<div>
+						<strong>Swipe até o match</strong>
+						<p>Quando os gostos cruzam, o título é match do grupo.</p>
+					</div>
+				</li>
+			</ol>
+
+			<div class="landing-cta">
+				<Button full size="lg" onclick={() => (showCreate = true)}>
+					Criar minha sala
+				</Button>
+				<Button full variant="ghost" onclick={scrollToStart}>
+					Tenho um código de sala
+				</Button>
+			</div>
+		</section>
+	{:else}
+		<p class="tagline">Decidam juntos o que assistir. Swipe até dar match.</p>
+	{/if}
+
+	{#if !showLanding && (roomCards.length || !roomsLoaded)}
 		<section class="my-rooms-section">
 			<h2>Minhas salas</h2>
 
@@ -262,7 +321,7 @@
 		</section>
 	{/if}
 
-	<section class="start-card">
+	<section class="start-card" id="comecar">
 		<h2>Começar</h2>
 		<div class="nick-row">
 			<Input
@@ -416,6 +475,124 @@
 	.tagline {
 		color: var(--text-muted);
 		margin-bottom: var(--space-6);
+	}
+	.landing {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		padding-top: var(--space-4);
+	}
+	.deck-demo {
+		position: relative;
+		width: 11rem;
+		height: 15rem;
+		margin-bottom: var(--space-5);
+	}
+	.demo-card {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		font-size: 3rem;
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--border);
+		background:
+			linear-gradient(160deg, var(--surface-3), var(--surface) 70%);
+		box-shadow: var(--shadow-card);
+	}
+	.c1 {
+		transform: rotate(-9deg) translate(-0.9rem, 0.4rem);
+		opacity: 0.55;
+	}
+	.c2 {
+		transform: rotate(6deg) translate(0.9rem, 0.2rem);
+		opacity: 0.8;
+	}
+	.c3 {
+		animation: demo-swipe 3.2s ease-in-out infinite;
+	}
+	@keyframes demo-swipe {
+		0%,
+		55% {
+			transform: translateX(0) rotate(0);
+		}
+		75% {
+			transform: translateX(9rem) rotate(14deg);
+			opacity: 1;
+		}
+		76% {
+			transform: translateX(0);
+			opacity: 0;
+		}
+		85% {
+			opacity: 0;
+		}
+		100% {
+			transform: translateX(0);
+			opacity: 1;
+		}
+	}
+	.landing-title {
+		font-size: var(--text-2xl);
+		font-weight: 800;
+		line-height: 1.15;
+		margin: 0 0 var(--space-3);
+	}
+	.accent {
+		color: var(--accent);
+	}
+	.landing-sub {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		line-height: 1.55;
+		max-width: 24rem;
+		margin: 0 0 var(--space-6);
+	}
+	.steps {
+		list-style: none;
+		margin: 0 0 var(--space-6);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		width: 100%;
+		text-align: left;
+	}
+	.steps li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+	}
+	.step-num {
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		width: 2rem;
+		height: 2rem;
+		border-radius: var(--radius-full);
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 800;
+		font-size: var(--text-sm);
+	}
+	.steps strong {
+		font-size: var(--text-sm);
+	}
+	.steps p {
+		margin: 2px 0 0;
+		font-size: var(--text-xs);
+		color: var(--text-muted);
+	}
+	.landing-cta {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		width: 100%;
 	}
 	section {
 		margin-bottom: var(--space-5);
