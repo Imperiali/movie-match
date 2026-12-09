@@ -22,12 +22,18 @@
 	{#each [1, 2, 3, 4, 5] as star (star)}
 		<button
 			class="star"
-			class:full={value >= star}
-			class:half={value === star - 0.5}
+			class:rated={value >= star - 0.5}
 			onclick={() => rate(star)}
 			aria-label="{star} estrelas"
 		>
-			{#if value === star - 0.5}⯨{:else}★{/if}
+			<span class="glyph">
+				<span class="empty">★</span>
+				{#if value >= star}
+					<span class="fill">★</span>
+				{:else if value === star - 0.5}
+					<span class="fill half">★</span>
+				{/if}
+			</span>
 		</button>
 	{/each}
 	{#if value}
@@ -46,15 +52,23 @@
 		background: none;
 		padding: 0;
 		font-size: var(--size);
-		color: #444;
 		cursor: pointer;
 		line-height: 1;
 	}
-	.star.full {
+	.glyph {
+		position: relative;
+		display: inline-block;
+	}
+	.glyph .empty {
+		color: #444;
+	}
+	.glyph .fill {
+		position: absolute;
+		inset: 0;
 		color: #facc15;
 	}
-	.star.half {
-		color: #facc15;
+	.glyph .fill.half {
+		clip-path: inset(0 50% 0 0);
 	}
 	.clear {
 		border: none;

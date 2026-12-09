@@ -1,13 +1,29 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
 	import { fade, fly } from 'svelte/transition';
-	import { toasts } from '#lib/toast';
+	import { dismiss, toasts } from '#lib/toast';
 </script>
 
 <div class="toasts" role="status" aria-live="polite">
 	{#each $toasts as t (t.id)}
-		<div class={['toast', t.variant]} animate:flip={{ duration: 150 }} in:fly={{ y: 16, duration: 200 }} out:fade={{ duration: 150 }}>
+		<div
+			class={['toast', t.variant]}
+			animate:flip={{ duration: 150 }}
+			in:fly={{ y: 16, duration: 200 }}
+			out:fade={{ duration: 150 }}
+		>
 			{t.message}
+			{#if t.action}
+				<button
+					class="action"
+					onclick={() => {
+						t.action!.onClick();
+						dismiss(t.id);
+					}}
+				>
+					{t.action.label}
+				</button>
+			{/if}
 		</div>
 	{/each}
 </div>
@@ -42,6 +58,22 @@
 	}
 	.toast.error {
 		border-color: var(--danger);
+	}
+	.toast .action {
+		display: block;
+		margin: var(--space-2) auto 0;
+		padding: var(--space-1) var(--space-4);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-md);
+		background: var(--surface-4, rgba(255, 255, 255, 0.08));
+		color: var(--text);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		cursor: pointer;
+		pointer-events: auto;
+	}
+	.toast .action:hover {
+		background: rgba(255, 255, 255, 0.16);
 	}
 	@media (min-width: 48rem) {
 		.toasts {

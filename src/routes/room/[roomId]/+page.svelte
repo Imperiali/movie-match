@@ -25,11 +25,11 @@
 	import { inviteToCrew, leaveCrew, seedCrewMatches, syncCrewLike } from '#lib/firebase/crews';
 	import { getMutuals } from '#lib/firebase/follows';
 	import { getProfiles } from '#lib/firebase/profile';
-	import { markWatchedTitle } from '#lib/firebase/watched';
+	import { markWatchedTitle, removeWatched } from '#lib/firebase/watched';
 	import { duoSuggestions, getTaste, votedInRoom, type DuoSuggestion } from '#lib/duo-suggest';
 	import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 	import { goto } from '$app/navigation';
-	import { discover, posterUrl, titleYear } from '#lib/tmdb/client';
+	import { details, discover, posterUrl, titleYear } from '#lib/tmdb/client';
 	import { meanAffinity } from '#lib/taste';
 	import type { TmdbTitle } from '#lib/tmdb/types';
 	import type { Member, Room, RoomMatch, Swipe, SwipeDirection, TasteProfile } from '#lib/types';
@@ -53,6 +53,8 @@
 	let lastSwipe = $state<{ movieId: number; direction: SwipeDirection; title: TmdbTitle } | null>(
 		null
 	);
+	// Último "Já vi" desfazível: volta à pilha e a entrada sai do diário.
+	let lastWatched = $state<{ title: TmdbTitle; wasKnown: boolean } | null>(null);
 
 	let nextPage = 1;
 	let nextReleasePage = 1;
@@ -143,8 +145,9 @@
 		const previousDirection = swiped.get(title.id)?.direction ?? null;
 		swiped.set(title.id, { direction, createdAtMillis: Date.now() });
 		lastSwipe = direction === 'left' ? { movieId: title.id, direction, title } : null;
+		lastWatched = null;
 		try {
-			const match = await recordSwipe(
+			await recordSwipe(
 				roomId,
 				title.id,
 				direction,
@@ -170,38 +173,53 @@
 				void syncDuoLike(entry.mediaType, entry).catch(() => {});
 				void syncCrewLike(entry.mediaType, entry).catch(() => {});
 			}
-			if (match) {
-				lastToastedMatch = match.movieId;
-				toast(`🎉 Match! ${match.title}`, 'success', 5000);
-			}
+			// Toast do match chega pela assinatura em tempo real — o swipe não
+			// espera o round-trip para celebrar.
 		} catch (e) {
 			console.error('Falha ao registrar swipe', e);
 			toast('Não foi possível registrar o voto', 'error');
 		}
 	}
 
-	/** "Já vi" no deck: sai da pilha sem like/dislike e abre a avaliação. */
-	async function handleWatched(title: TmdbTitle) {
+	/** "Já vi" no deck: sai da pilha sem like/dislike. Otimista — a avaliação
+	 *  fica para depois (toast com ação, modal de detalhes ou perfil). */
+	function handleWatched(title: TmdbTitle) {
+		lastWatched = { title, wasKnown: watchedIds.has(title.id) };
+		lastSwipe = null;
 		watchedIds.set(title.id, true);
-		try {
-			await markWatchedTitle({
-				tmdbId: title.id,
-				mediaType: room?.mediaType ?? 'movie',
-				title: title.title ?? title.name ?? '',
-				posterPath: title.poster_path ?? '',
-				genreIds: title.genre_ids ?? [],
-				year: titleYear(title),
-				originalLanguage: title.original_language
-			});
-			detailTitle = title; // modal já oferece as estrelas
-			toast('Marcado como assistido', 'success');
-		} catch {
+		toast('Marcado como assistido — avalie quando quiser', 'success', 8000, {
+			label: 'Avaliar ★',
+			onClick: () => (detailTitle = title)
+		});
+		void markWatchedTitle({
+			tmdbId: title.id,
+			mediaType: room?.mediaType ?? 'movie',
+			title: title.title ?? title.name ?? '',
+			posterPath: title.poster_path ?? '',
+			genreIds: title.genre_ids ?? [],
+			year: titleYear(title),
+			originalLanguage: title.original_language
+		}).catch(() => {
 			watchedIds.delete(title.id);
 			toast('Não foi possível marcar como assistido', 'error');
-		}
+		});
 	}
 
 	async function handleUndo() {
+		if (lastWatched) {
+			const { title, wasKnown } = lastWatched;
+			lastWatched = null;
+			deck = [title, ...deck];
+			if (wasKnown) {
+				watchedIds.set(title.id, true);
+				return;
+			}
+			watchedIds.delete(title.id);
+			await removeWatched(room?.mediaType ?? 'movie', title.id).catch(() =>
+				toast('Não foi possível desfazer o assistido', 'error')
+			);
+			return;
+		}
 		if (!lastSwipe) return;
 		const { movieId, direction, title } = lastSwipe;
 		lastSwipe = null;
@@ -210,7 +228,6 @@
 		deck = [title, ...deck];
 	}
 
-	let lastToastedMatch = 0;
 	let copied = $state<'code' | 'link' | null>(null);
 	let canNativeShare = $state(false);
 	let showShare = $state(false);
@@ -371,6 +388,12 @@
 	let showSettings = $state(false);
 	let detailTitle = $state<TmdbTitle | null>(null);
 
+	// Pré-aquece os detalhes do card do topo: o modal abre instantâneo.
+	$effect(() => {
+		const top = deck[0];
+		if (top && room) void details(room.mediaType, top.id).catch(() => {});
+	});
+
 	function resetDeck() {
 		deckGeneration++;
 		deck = [];
@@ -464,8 +487,7 @@
 					const newest = [...m].sort(
 						(a, b) => (b.matchedAt?.toMillis?.() ?? 0) - (a.matchedAt?.toMillis?.() ?? 0)
 					)[0];
-					// O swipe que gerou o match já celebrou — evita toast duplicado.
-					if (newest && newest.movieId !== lastToastedMatch) {
+					if (newest) {
 						toast(`🎉 Match: ${newest.title}!`, 'success', 5000);
 					}
 				}
@@ -556,7 +578,6 @@
 			</p>
 		</header>
 
-
 		{#if visibleSuperLikes.length}
 			<ul class="super-likes">
 				{#each visibleSuperLikes as s (s.swipeId)}
@@ -578,7 +599,7 @@
 			bind:deck
 			onSwipe={handleSwipe}
 			onUndo={handleUndo}
-			canUndo={lastSwipe !== null}
+			canUndo={lastSwipe !== null || lastWatched !== null}
 			onNeedMore={loadMore}
 			onInfo={(t: TmdbTitle) => (detailTitle = t)}
 			onWatched={handleWatched}
@@ -675,6 +696,8 @@
 			movieId={detailTitle.id}
 			title={detailTitle.title ?? detailTitle.name ?? ''}
 			posterPath={detailTitle.poster_path ?? ''}
+			genreIds={detailTitle.genre_ids ?? []}
+			year={titleYear(detailTitle)}
 			onclose={() => (detailTitle = null)}
 		/>
 	{/if}

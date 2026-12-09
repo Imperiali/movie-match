@@ -22,6 +22,14 @@ export function libraryKey(mediaType: MediaType, tmdbId: number): string {
 	return `${mediaType}_${tmdbId}`;
 }
 
+// Cache em memória de isInLibrary — invalidado nas escritas locais e por
+// markWatchedTitle (que apaga a entrada "Quero ver" de outro módulo).
+const libraryCache = new Map<string, Promise<boolean>>();
+
+export function invalidateLibraryCache(mediaType: MediaType, tmdbId: number) {
+	libraryCache.delete(libraryKey(mediaType, tmdbId));
+}
+
 export interface LibraryTitleInput {
 	tmdbId: number;
 	mediaType: MediaType;
@@ -85,6 +93,7 @@ export async function addToLibrary(input: LibraryTitleInput): Promise<void> {
 	);
 
 	await batch.commit();
+	invalidateLibraryCache(input.mediaType, input.tmdbId);
 
 	// Se a dupla/grupo do usuário já curtiu esse título, nasce um match lá (opção B).
 	const entry = {
@@ -103,11 +112,21 @@ export async function addToLibrary(input: LibraryTitleInput): Promise<void> {
 export async function removeFromLibrary(mediaType: MediaType, tmdbId: number): Promise<void> {
 	const { uid } = await ensureSignedIn();
 	await deleteDoc(doc(db, 'users', uid, 'library', libraryKey(mediaType, tmdbId)));
+	invalidateLibraryCache(mediaType, tmdbId);
 }
 
-export async function isInLibrary(mediaType: MediaType, tmdbId: number): Promise<boolean> {
-	const { uid } = await ensureSignedIn();
-	return (await getDoc(doc(db, 'users', uid, 'library', libraryKey(mediaType, tmdbId)))).exists();
+export function isInLibrary(mediaType: MediaType, tmdbId: number): Promise<boolean> {
+	const key = libraryKey(mediaType, tmdbId);
+	let cachedPromise = libraryCache.get(key);
+	if (!cachedPromise) {
+		cachedPromise = (async () => {
+			const { uid } = await ensureSignedIn();
+			return (await getDoc(doc(db, 'users', uid, 'library', key))).exists();
+		})();
+		libraryCache.set(key, cachedPromise);
+		cachedPromise.catch(() => libraryCache.delete(key));
+	}
+	return cachedPromise;
 }
 
 export function subscribeLibrary(

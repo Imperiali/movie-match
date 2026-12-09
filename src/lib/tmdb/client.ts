@@ -75,9 +75,26 @@ export function genres(mediaType: MediaType): Promise<{ genres: TmdbGenre[] }> {
 	return request(`/genre/${mediaType}/list`, { language: DEFAULT_LANGUAGE });
 }
 
+// Cache em memória: abrir o modal de um título já buscado é instantâneo e
+// permite pré-aquecer os detalhes do card no topo do deck.
+const providersCache = new Map<string, Promise<TmdbWatchProvider[]>>();
+const detailsCache = new Map<string, Promise<TmdbDetails>>();
+
+function cached<T>(cache: Map<string, Promise<T>>, key: string, fetcher: () => Promise<T>) {
+	let cachedPromise = cache.get(key);
+	if (!cachedPromise) {
+		cachedPromise = fetcher();
+		cache.set(key, cachedPromise);
+		cachedPromise.catch(() => cache.delete(key));
+	}
+	return cachedPromise;
+}
+
 export function watchProviders(mediaType: MediaType, id: number): Promise<TmdbWatchProvider[]> {
-	return request<TmdbWatchProvidersResult>(`/${mediaType}/${id}/watch/providers`).then(
-		(data) => data.results?.[DEFAULT_REGION]?.flatrate ?? []
+	return cached(providersCache, `${mediaType}_${id}`, () =>
+		request<TmdbWatchProvidersResult>(`/${mediaType}/${id}/watch/providers`).then(
+			(data) => data.results?.[DEFAULT_REGION]?.flatrate ?? []
+		)
 	);
 }
 
@@ -118,7 +135,9 @@ export async function findByImdbId(imdbId: string): Promise<TmdbTitle | null> {
 }
 
 export function details(mediaType: MediaType, id: number): Promise<TmdbDetails> {
-	return request(`/${mediaType}/${id}`, { language: DEFAULT_LANGUAGE });
+	return cached(detailsCache, `${mediaType}_${id}`, () =>
+		request(`/${mediaType}/${id}`, { language: DEFAULT_LANGUAGE })
+	);
 }
 
 export function streamingProviders(

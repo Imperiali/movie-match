@@ -18,12 +18,21 @@ import {
 import { db } from './app';
 import { ensureSignedIn } from './auth';
 import { getProfile } from './profile';
-import { libraryKey } from './library';
+import { invalidateLibraryCache, libraryKey } from './library';
 import { decadeKey, ratingWeight } from '#lib/taste';
 import type { MatchComment, MediaType, RoomMatch, Visibility, WatchedEntry } from '#lib/types';
 
 export function watchedKey(mediaType: MediaType, tmdbId: number): string {
 	return `${mediaType}_${tmdbId}`;
+}
+
+// Cache em memória de getWatched — reabrir o modal não repaga o round-trip.
+// Invalidado por toda escrita local (markWatchedTitle/review/removeWatched/
+// updateWatched); processos externos não invalidam (afordância de UI).
+const watchedCache = new Map<string, Promise<WatchedEntry | null>>();
+
+function invalidateWatched(mediaType: MediaType, tmdbId: number) {
+	watchedCache.delete(watchedKey(mediaType, tmdbId));
 }
 
 function watchedRef(uid: string, mediaType: MediaType, tmdbId: number) {
@@ -89,6 +98,8 @@ export async function markWatchedTitle(input: WatchedInput): Promise<void> {
 	// Título sai de "Quero ver" — a entrada da biblioteca some.
 	batch.delete(doc(db, 'users', uid, 'library', libraryKey(input.mediaType, input.tmdbId)));
 	await batch.commit();
+	invalidateWatched(input.mediaType, input.tmdbId);
+	invalidateLibraryCache(input.mediaType, input.tmdbId);
 
 	// Assistido sem nota conta como sinal positivo fraco (peso de um like)
 	// — só na criação, igual à regra da importação (proposta 03 §7).
@@ -152,6 +163,7 @@ export async function review(input: RatingInput): Promise<void> {
 	if (input.comment !== undefined) patch.comment = input.comment;
 	if (input.spoiler !== undefined) patch.spoiler = input.spoiler;
 	await setDoc(ref, patch, { merge: true });
+	invalidateWatched(input.mediaType, input.tmdbId);
 
 	// Nota no match da sala (visível aos membros só após ratingsRevealed).
 	// ratedBy registra quem avaliou — a subcoleção ratings não pode ser
@@ -214,6 +226,7 @@ export async function updateWatched(
 		...patch,
 		updatedAt: serverTimestamp()
 	});
+	invalidateWatched(mediaType, tmdbId);
 }
 
 /** Remove o assistido do diário (não desfaz confirmação em salas). */
@@ -223,6 +236,7 @@ export async function removeWatched(mediaType: MediaType, tmdbId: number): Promi
 	batch.delete(watchedRef(uid, mediaType, tmdbId));
 	batch.set(doc(db, 'users', uid), { 'stats.watched': increment(-1) }, { merge: true });
 	await batch.commit();
+	invalidateWatched(mediaType, tmdbId);
 }
 
 export function subscribeWatched(
@@ -237,13 +251,19 @@ export function subscribeWatched(
 	return onSnapshot(q, (snap) => callback(snap.docs.map((d) => d.data() as WatchedEntry)));
 }
 
-export async function getWatched(
-	mediaType: MediaType,
-	tmdbId: number
-): Promise<WatchedEntry | null> {
-	const { uid } = await ensureSignedIn();
-	const snap = await getDoc(watchedRef(uid, mediaType, tmdbId));
-	return snap.exists() ? (snap.data() as WatchedEntry) : null;
+export function getWatched(mediaType: MediaType, tmdbId: number): Promise<WatchedEntry | null> {
+	const key = watchedKey(mediaType, tmdbId);
+	let cachedPromise = watchedCache.get(key);
+	if (!cachedPromise) {
+		cachedPromise = (async () => {
+			const { uid } = await ensureSignedIn();
+			const snap = await getDoc(watchedRef(uid, mediaType, tmdbId));
+			return snap.exists() ? (snap.data() as WatchedEntry) : null;
+		})();
+		watchedCache.set(key, cachedPromise);
+		cachedPromise.catch(() => watchedCache.delete(key));
+	}
+	return cachedPromise;
 }
 
 // ---- Comentários no match (thread aberta, só quem confirmou assistido) ----
