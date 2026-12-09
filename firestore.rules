@@ -55,18 +55,61 @@ service cloud.firestore {
 			return request.resource.data.uid;
 		}
 
+		// Apenas o próprio uid entra/sai de uma lista (aceite de convite, saída).
+		function selfOnlyDelta(oldList, newList) {
+			return oldList.toSet().difference(newList.toSet())
+				.union(newList.toSet().difference(oldList.toSet()))
+				.hasOnly([request.auth.uid]);
+		}
+
+		// Todos os convidados (até 4 por escrita) são conexões mútuas do autor.
+		// Cada isMutual custa 2 leituras — 4 convidados ficam dentro do limite.
+		function allMutual(invited) {
+			return invited.size() == 0
+				|| (isMutual(request.auth.uid, invited[0])
+					&& (invited.size() == 1
+						|| (isMutual(request.auth.uid, invited[1])
+							&& (invited.size() == 2
+								|| (isMutual(request.auth.uid, invited[2])
+									&& (invited.size() == 3
+										|| isMutual(request.auth.uid, invited[3])))))));
+		}
+
+		// Update de sala crew fora do caminho de membros:
+		// a) convidado aceita/recusa ou membro sai — só o próprio uid se move;
+		// b) criador adiciona convites — participants intactos, novos são mútuos.
+		function crewUpdate() {
+			let d = request.resource.data;
+			let r = resource.data;
+			return r.get('kind', 'group') == 'crew'
+				&& d.diff(r).affectedKeys().hasOnly(['participants', 'invited', 'lastActivityAt'])
+				&& d.participants.size() <= 8
+				&& (
+					(selfOnlyDelta(r.participants, d.participants)
+						&& selfOnlyDelta(r.get('invited', []), d.get('invited', []))
+						&& (request.auth.uid in r.get('invited', [])
+							|| request.auth.uid in r.participants))
+					|| (request.auth.uid == r.createdBy
+						&& d.participants == r.participants
+						&& d.get('invited', []).toSet()
+								.difference(r.get('invited', []).toSet()).size() <= 4
+						&& allMutual(d.get('invited', []).toSet()
+								.difference(r.get('invited', []).toSet()).toList()))
+				);
+		}
+
 		match /users/{uid} {
 			// Perfil público básico; qualquer autenticado lê.
 			allow read: if signedIn();
 			allow write: if request.auth.uid == uid;
 
 			match /rooms/{roomId} {
-				// O próprio histórico; ou um participante de sala duo registrando a
-				// sala no histórico do outro (a dupla é criada por um único cliente).
+				// O próprio histórico; ou um participante de sala duo/crew
+				// registrando a sala no histórico do outro (criação num único cliente).
 				allow read, write: if request.auth.uid == uid
 					|| (signedIn()
 						&& exists(/databases/$(database)/documents/rooms/$(roomId))
-						&& get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') == 'duo'
+						&& get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') in ['duo', 'crew']
 						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants
 						&& uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants);
 			}
@@ -136,7 +179,8 @@ service cloud.firestore {
 			allow read: if signedIn();
 			// Sala comum (kind ausente ou 'group') continua livre. Sala 'duo' exige id
 			// determinístico duo_{uidMenor}_{uidMaior}_{mediaType}, os dois participantes
-			// mútuos e o autor entre eles. 'crew' entra numa fase posterior.
+			// mútuos e o autor entre eles. Sala 'crew' nasce com participants == [criador],
+			// id crew_{crewId}_{mediaType} e convidados todos mútuos do criador.
 			allow create: if signedIn() && (
 				request.resource.data.get('kind', 'group') == 'group'
 				|| (request.resource.data.kind == 'duo'
@@ -147,26 +191,43 @@ service cloud.firestore {
 					&& roomId == 'duo_'
 						+ request.resource.data.participants[0] + '_'
 						+ request.resource.data.participants[1] + '_'
+						+ request.resource.data.mediaType)
+				|| (request.resource.data.kind == 'crew'
+					&& request.resource.data.createdBy == request.auth.uid
+					&& request.resource.data.participants == [request.auth.uid]
+					&& request.resource.data.get('invited', []).size() <= 4
+					&& allMutual(request.resource.data.get('invited', []))
+					&& roomId == 'crew_'
+						+ request.resource.data.crewId + '_'
 						+ request.resource.data.mediaType));
 			// Membros atualizam campos operacionais (status, lastActivityAt).
 			// Campos estruturais (filtros, modo, reciclagem, deckOrder...) só o criador —
-			// em salas 'duo', qualquer um dos dois participantes pode alterar.
-			allow update: if isMember(roomId)
-				&& (!request.resource.data.diff(resource.data)
-						.affectedKeys()
-						.hasAny(['filters', 'recycleAfterDays', 'mode', 'mediaType', 'matchRule', 'code', 'createdBy', 'deckOrder', 'includeWatched', 'name', 'participants', 'invited', 'kind'])
-					|| isCreator(roomId)
-					|| (resource.data.get('kind', 'group') == 'duo'
-						&& request.auth.uid in resource.data.participants));
+			// em salas 'duo', qualquer um dos dois participantes pode alterar. Em crew,
+			// participants/invited só mudam pelo caminho crewUpdate (aceite/saída/convite).
+			allow update: if crewUpdate()
+				|| (isMember(roomId)
+					&& (!request.resource.data.diff(resource.data)
+							.affectedKeys()
+							.hasAny(['filters', 'recycleAfterDays', 'mode', 'mediaType', 'matchRule', 'code', 'createdBy', 'deckOrder', 'includeWatched', 'name', 'participants', 'invited', 'kind'])
+						|| (isCreator(roomId)
+							&& !(resource.data.get('kind', 'group') == 'crew'
+								&& request.resource.data.diff(resource.data)
+									.affectedKeys().hasAny(['participants', 'invited'])))
+						|| (resource.data.get('kind', 'group') == 'duo'
+							&& request.auth.uid in resource.data.participants)));
 			allow delete: if false;
 
 			match /members/{uid} {
 				allow read: if isMember(roomId);
 				// Além do próprio uid: o criador remove membros, e um participante de
-				// sala duo pode criar o membro do outro (sala criada num único cliente).
-				allow write: if request.auth.uid == uid
+				// sala duo/crew pode criar o membro do outro (criação num único cliente).
+				// Em crew, o próprio uid só cria o membro se está em participants ou invited.
+				allow write: if (request.auth.uid == uid
+						&& (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') != 'crew'
+							|| request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants
+							|| request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('invited', [])))
 					|| isCreator(roomId)
-					|| (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') == 'duo'
+					|| (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') in ['duo', 'crew']
 						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants);
 			}
 

@@ -31,6 +31,7 @@ export interface Room {
 	name?: string;
 	participants?: string[]; // duo: [uidMenor, uidMaior]; crew: 3–8 uids
 	invited?: string[]; // só em crew — convites pendentes
+	crewId?: string; // só em crew — agrupa as salas de filmes e séries
 	deckOrder?: DeckOrder; // ausente = 'personalized'
 	includeWatched?: boolean; // deck inclui títulos já assistidos
 }
@@ -94,6 +95,8 @@ export interface UserRoom {
 	mediaType: MediaType;
 	joinedAt: Timestamp;
 	kind?: RoomKind;
+	crewId?: string; // só em crew — agrupa as salas no painel
+	name?: string; // só em crew — nome do grupo
 	pinned?: boolean;
 	archived?: boolean;
 	lastSeenMatchesAt?: Timestamp;

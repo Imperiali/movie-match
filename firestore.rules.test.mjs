@@ -3,6 +3,8 @@ import test from 'node:test';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
+	arrayRemove,
+	arrayUnion,
 	collection,
 	connectFirestoreEmulator,
 	deleteDoc,
@@ -450,6 +452,97 @@ void test('watched entries require source and valid rating; imports need google'
 			}),
 			{ code: 'permission-denied' }
 		);
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});
+
+void test('crew: create requires mutual invites; accept/leave move only self', async () => {
+	try {
+		const creator = await client();
+		const invitee = await client();
+		const stranger = await client();
+		const crewId = crypto.randomUUID().replaceAll('-', '');
+		const roomId = `crew_${crewId}_movie`;
+
+		// Sem follow mútuo, convidar é negado.
+		await assert.rejects(
+			setDoc(doc(creator.db, 'rooms', roomId), {
+				createdBy: creator.uid,
+				kind: 'crew',
+				crewId,
+				mediaType: 'movie',
+				participants: [creator.uid],
+				invited: [invitee.uid],
+				status: 'open'
+			}),
+			{ code: 'permission-denied' }
+		);
+
+		// Com follow mútuo semeado, a criação passa.
+		for (const [a, b] of [
+			[creator.uid, invitee.uid],
+			[invitee.uid, creator.uid]
+		]) {
+			await seedDoc(`users/${a}/following/${b}`, { createdAt: ts });
+		}
+		await setDoc(doc(creator.db, 'rooms', roomId), {
+			createdBy: creator.uid,
+			kind: 'crew',
+			crewId,
+			mediaType: 'movie',
+			participants: [creator.uid],
+			invited: [invitee.uid],
+			status: 'open'
+		});
+		await setDoc(doc(creator.db, 'rooms', roomId, 'members', creator.uid), {
+			isActive: true
+		});
+
+		// Estranho não cria membro nem entra em participants de um crew.
+		await assert.rejects(
+			setDoc(doc(stranger.db, 'rooms', roomId, 'members', stranger.uid), { isActive: true }),
+			{ code: 'permission-denied' }
+		);
+		await assert.rejects(
+			updateDoc(doc(stranger.db, 'rooms', roomId), {
+				participants: arrayUnion(stranger.uid)
+			}),
+			{ code: 'permission-denied' }
+		);
+
+		// O convidado aceita: sai de invited, entra em participants e cria membro.
+		await updateDoc(doc(invitee.db, 'rooms', roomId), {
+			invited: arrayRemove(invitee.uid),
+			participants: arrayUnion(invitee.uid),
+			lastActivityAt: serverTimestamp()
+		});
+		await setDoc(doc(invitee.db, 'rooms', roomId, 'members', invitee.uid), { isActive: true });
+
+		// Membro não pode mover outro uid em participants/invited.
+		await assert.rejects(
+			updateDoc(doc(invitee.db, 'rooms', roomId), {
+				participants: arrayUnion(stranger.uid)
+			}),
+			{ code: 'permission-denied' }
+		);
+		// Nem o criador edita participants diretamente (só via convites).
+		await assert.rejects(
+			updateDoc(doc(creator.db, 'rooms', roomId), {
+				participants: arrayUnion(stranger.uid)
+			}),
+			{ code: 'permission-denied' }
+		);
+		// Criador renomeia o grupo normalmente.
+		await updateDoc(doc(creator.db, 'rooms', roomId), { name: 'Família' });
+
+		// Membro sai do grupo (self-only).
+		await updateDoc(doc(invitee.db, 'rooms', roomId), {
+			participants: arrayRemove(invitee.uid)
+		});
+		assert.deepEqual((await getDoc(doc(creator.db, 'rooms', roomId))).data().participants, [
+			creator.uid
+		]);
 	} finally {
 		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
 	}

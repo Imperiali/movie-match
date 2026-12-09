@@ -13,10 +13,12 @@
 		type RoomCard
 	} from '#lib/firebase/rooms';
 	import { leaveRoom } from '#lib/firebase/votes';
+	import { ensureCrewRoom } from '#lib/firebase/crews';
 	import { getLocalRooms } from '#lib/localRooms';
 	import { signInWithGoogle, user } from '#lib/firebase/auth';
 	import CreateRoomModal from '#lib/components/CreateRoomModal.svelte';
 	import { onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 
 	let nickname = $state('');
 	let joinCode = $state('');
@@ -57,13 +59,36 @@
 	const duoCards = $derived(
 		roomCards.filter((c) => (c.userRoom.kind ?? c.room?.kind) === 'duo' && !c.userRoom.archived)
 	);
+	// Grupos fixos: um card por crewId com abas Filmes/Séries (séries nasce ao abrir).
+	const crewGroups = $derived.by(() => {
+		const groups = new SvelteMap<
+			string,
+			{ crewId: string; name: string; cards: RoomCard[]; newMatches: number }
+		>();
+		for (const card of roomCards) {
+			const kind = card.userRoom.kind ?? card.room?.kind;
+			const crewId = card.userRoom.crewId ?? card.room?.crewId;
+			if (kind !== 'crew' || !crewId || card.userRoom.archived) continue;
+			const g = groups.get(crewId) ?? {
+				crewId,
+				name: card.userRoom.name ?? card.room?.name ?? 'Grupo',
+				cards: [],
+				newMatches: 0
+			};
+			g.cards.push(card);
+			g.newMatches += card.newMatches;
+			groups.set(crewId, g);
+		}
+		return [...groups.values()];
+	});
 	const groupCards = $derived(
 		roomCards
-			.filter((c) =>
-				roomsTab === 'archived'
+			.filter((c) => {
+				const kind = c.userRoom.kind ?? c.room?.kind;
+				return roomsTab === 'archived'
 					? c.userRoom.archived
-					: !c.userRoom.archived && (c.userRoom.kind ?? c.room?.kind) !== 'duo'
-			)
+					: !c.userRoom.archived && kind !== 'duo' && kind !== 'crew';
+			})
 			.sort((a, b) => {
 				if (!!a.userRoom.pinned !== !!b.userRoom.pinned) return a.userRoom.pinned ? -1 : 1;
 				return (b.userRoom.joinedAt?.toMillis?.() ?? 0) - (a.userRoom.joinedAt?.toMillis?.() ?? 0);
@@ -167,6 +192,34 @@
 					{/each}
 				</ul>
 				<p class="duo-label">Duplas</p>
+			{/if}
+
+			{#if crewGroups.length}
+				<ul class="my-rooms">
+					{#each crewGroups as g (g.crewId)}
+						<li>
+							<div class="crew-card">
+								<span class="crew-name">
+									👥 {g.name}
+									{#if g.newMatches}<span class="badge">{g.newMatches}</span>{/if}
+								</span>
+								<span class="crew-tabs">
+									{#each ['movie', 'tv'] as const as media (media)}
+										<button
+											onclick={() =>
+												void ensureCrewRoom(g.crewId, media).then((roomId) =>
+													goto(resolve('/room/[roomId]', { roomId }))
+												)}
+										>
+											{media === 'movie' ? '🎬 Filmes' : '📺 Séries'}
+										</button>
+									{/each}
+								</span>
+							</div>
+						</li>
+					{/each}
+				</ul>
+				<p class="duo-label">Grupos</p>
 			{/if}
 
 			<nav class="tabs">
@@ -446,6 +499,40 @@
 		letter-spacing: 0.1em;
 		color: #f5b7b1;
 		margin: 0.75rem 0 0.4rem;
+	}
+	.crew-card {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.65rem 0.8rem;
+		border: 1px solid #333;
+		border-radius: 0.5rem;
+		background: #161616;
+	}
+	.crew-name {
+		flex: 1;
+		font-weight: 700;
+		font-size: 0.9rem;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.crew-tabs {
+		display: flex;
+		gap: 0.4rem;
+	}
+	.crew-tabs button {
+		border: 1px solid #444;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: #ccc;
+		font-size: 0.75rem;
+		padding: 0.3rem 0.6rem;
+		cursor: pointer;
+	}
+	.crew-tabs button:hover {
+		border-color: #e50914;
+		color: #eee;
 	}
 	.my-rooms {
 		list-style: none;

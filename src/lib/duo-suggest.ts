@@ -79,8 +79,7 @@ export function compatibility(
 export async function duoSuggestions(
 	roomId: string,
 	mediaType: MediaType,
-	tasteA: TasteProfile | null,
-	tasteB: TasteProfile | null,
+	tastes: (TasteProfile | null)[],
 	excludeIds: Set<number>,
 	limit = 12
 ): Promise<DuoSuggestion[]> {
@@ -107,12 +106,15 @@ export async function duoSuggestions(
 		}
 	}
 
-	// Discover com gêneros positivos comuns aos dois traços
-	const ga = normalizedScores(tasteA?.genreScores ?? {});
-	const gb = normalizedScores(tasteB?.genreScores ?? {});
-	const commonGenres = Object.keys(ga)
-		.filter((k) => (ga[k] ?? 0) > 0.3 && (gb[k] ?? 0) > 0.3)
-		.sort((x, y) => ga[y] + gb[y] - (ga[x] + gb[x]))
+	// Discover com gêneros positivos comuns a todos os traços
+	const vectors = tastes.map((t) => normalizedScores(t?.genreScores ?? {}));
+	const commonGenres = Object.keys(vectors[0] ?? {})
+		.filter((k) => vectors.every((v) => (v[k] ?? 0) > 0.3))
+		.sort((x, y) => {
+			const sumY = vectors.reduce((s, v) => s + (v[y] ?? 0), 0);
+			const sumX = vectors.reduce((s, v) => s + (v[x] ?? 0), 0);
+			return sumY - sumX;
+		})
 		.slice(0, 3)
 		.map(Number);
 	if (commonGenres.length) {
@@ -126,17 +128,17 @@ export async function duoSuggestions(
 
 	return [...candidates.values()]
 		.map(({ title, reason }) => {
-			const a = affinity(tasteA, {
-				genreIds: title.genre_ids,
-				originalLanguage: title.original_language
-			});
-			const b = affinity(tasteB, {
-				genreIds: title.genre_ids,
-				originalLanguage: title.original_language
-			});
+			// Média das afinidades com penalidade quando alguém diverge (§4/§6).
+			const scores = tastes.map((t) =>
+				affinity(t, {
+					genreIds: title.genre_ids,
+					originalLanguage: title.original_language
+				})
+			);
+			const mean = scores.reduce((s, v) => s + v, 0) / (scores.length || 1);
 			const tmdb = (title.vote_average ?? 0) / 10;
-			const penalty = Math.min(a, b) < -0.3 ? 0.4 : 0;
-			return { title, reason, score: 0.45 * a + 0.45 * b + 0.1 * tmdb - penalty };
+			const penalty = Math.min(...scores) < -0.3 ? 0.4 : 0;
+			return { title, reason, score: 0.9 * mean + 0.1 * tmdb - penalty };
 		})
 		.sort((x, y) => y.score - x.score)
 		.slice(0, limit);

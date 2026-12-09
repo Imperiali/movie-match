@@ -22,6 +22,9 @@
 	} from '#lib/firebase/votes';
 	import { auth, db } from '#lib/firebase/app';
 	import { syncDuoLike } from '#lib/firebase/duos';
+	import { inviteToCrew, leaveCrew, seedCrewMatches, syncCrewLike } from '#lib/firebase/crews';
+	import { getMutuals } from '#lib/firebase/follows';
+	import { getProfiles } from '#lib/firebase/profile';
 	import { markWatchedTitle } from '#lib/firebase/watched';
 	import { duoSuggestions, getTaste, votedInRoom, type DuoSuggestion } from '#lib/duo-suggest';
 	import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
@@ -156,13 +159,15 @@
 				previousDirection
 			);
 			if (direction !== 'left') {
-				// Sincronização contínua: se a dupla já curtiu, vira match na sala dela.
-				void syncDuoLike(room?.mediaType ?? 'movie', {
+				// Sincronização contínua: se a dupla/grupo já curtiu, vira match lá.
+				const entry = {
 					tmdbId: title.id,
 					title: title.title ?? title.name ?? '',
 					posterPath: title.poster_path ?? '',
 					mediaType: room?.mediaType ?? 'movie'
-				}).catch(() => {});
+				};
+				void syncDuoLike(entry.mediaType, entry).catch(() => {});
+				void syncCrewLike(entry.mediaType, entry).catch(() => {});
 			}
 			if (match) {
 				toast = `Match! ${match.title}`;
@@ -224,22 +229,54 @@
 
 	const finished = $derived(room !== null && (room.status === 'finished' || isExpired(room)));
 	const isDuo = $derived(room?.kind === 'duo');
+	const isCrew = $derived(room?.kind === 'crew');
+	const isPersistent = $derived(isDuo || isCrew);
 
-	// Sugestões "Para assistir juntos" (só em sala duo)
+	// Sugestões "Para assistir juntos" (dupla e grupo: média das afinidades)
 	let suggestions = $state<DuoSuggestion[]>([]);
 	let suggestionsLoaded = $state(false);
 	async function loadSuggestions() {
-		if (!isDuo || suggestionsLoaded || !room) return;
+		if (!isPersistent || suggestionsLoaded || !room) return;
 		suggestionsLoaded = true;
-		const other = members.find((m) => m.uid !== auth.currentUser?.uid)?.uid;
-		const myUid = auth.currentUser?.uid;
-		if (!other || !myUid) return;
-		const [tasteA, tasteB, excluded] = await Promise.all([
-			getTaste(myUid, room.mediaType),
-			getTaste(other, room.mediaType),
-			votedInRoom(roomId)
+		const memberUids = members.filter((m) => m.isActive).map((m) => m.uid);
+		if (memberUids.length < 2) return;
+		const [excluded, ...tastes] = await Promise.all([
+			votedInRoom(roomId),
+			...memberUids.map((uid) => getTaste(uid, room!.mediaType))
 		]);
-		suggestions = await duoSuggestions(roomId, room.mediaType, tasteA, tasteB, excluded);
+		suggestions = await duoSuggestions(roomId, room.mediaType, tastes, excluded);
+	}
+
+	// Convite a novas conexões (criador do grupo; lotes de até 4 nas rules)
+	let inviteable = $state<{ uid: string; name: string }[]>([]);
+	let invitePicked = $state<Set<string>>(new Set());
+	let showInvite = $state(false);
+	async function loadInviteable() {
+		if (!isCrew || !room) return;
+		const taken = new Set([...(room.participants ?? []), ...(room.invited ?? [])]);
+		const mutuals = (await getMutuals()).filter((u) => !taken.has(u));
+		const profiles = await getProfiles(mutuals.slice(0, 7));
+		inviteable = [...profiles.entries()].map(([uid, p]) => ({
+			uid,
+			name: p.displayName || p.handle || uid.slice(0, 8)
+		}));
+	}
+	async function sendInvites() {
+		const picked = [...invitePicked];
+		if (!picked.length || !room) return;
+		try {
+			for (let i = 0; i < picked.length; i += 4) {
+				await inviteToCrew(roomId, picked.slice(i, i + 4));
+			}
+			toast = `${picked.length} convite${picked.length > 1 ? 's' : ''} enviado${picked.length > 1 ? 's' : ''}`;
+			setTimeout(() => (toast = ''), 3000);
+			invitePicked = new Set();
+			showInvite = false;
+			void loadInviteable();
+		} catch {
+			toast = 'Não foi possível enviar os convites';
+			setTimeout(() => (toast = ''), 3000);
+		}
 	}
 
 	async function likeSuggestion(suggestion: DuoSuggestion) {
@@ -274,7 +311,8 @@
 	}
 
 	async function handleLeave() {
-		await leaveRoom(roomId);
+		if (room?.kind === 'crew') await leaveCrew(roomId);
+		else await leaveRoom(roomId);
 		void goto(resolve('/'));
 	}
 
@@ -349,8 +387,10 @@
 					});
 				}
 			}
-			// Sala duo: carrega os ids que recebem boost no deck.
-			if (room.kind === 'duo') {
+			// Sala duo/crew: boost no deck (minha biblioteca + tally) e
+			// semeadura incremental para grupos (deduplicação pelo tally).
+			if (room.kind === 'duo' || room.kind === 'crew') {
+				if (room.kind === 'crew') void seedCrewMatches(roomId).catch(() => {});
 				const myUid = auth.currentUser?.uid;
 				if (myUid) {
 					void getDocs(
@@ -413,11 +453,16 @@
 			<div>
 				<h1>
 					{room.name || (room.mediaType === 'movie' ? 'Filmes' : 'Séries')}
+					{#if isCrew && room.crewId}
+						<small class="kind">{room.mediaType === 'movie' ? '🎬' : '📺'}</small>
+					{/if}
 				</h1>
-				<button class="code" onclick={copyCode} title="Copiar código">
-					{room.code}
-					{copied ? '✓' : '⧉'}
-				</button>
+				{#if room.code}
+					<button class="code" onclick={copyCode} title="Copiar código">
+						{room.code}
+						{copied ? '✓' : '⧉'}
+					</button>
+				{/if}
 			</div>
 			<p class="members">
 				{#each members.filter((m) => m.isActive) as m (m.uid)}
@@ -457,13 +502,16 @@
 			onWatched={handleWatched}
 		/>
 
-		{#if isDuo && matches.length}
-			<p class="duo-count">Vocês já têm {matches.length} matches!</p>
+		{#if isPersistent && matches.length}
+			<p class="duo-count">
+				{isDuo ? 'Vocês já têm' : 'O grupo já tem'}
+				{matches.length} matches!
+			</p>
 		{/if}
 
 		<MatchList {matches} {members} {roomId} mediaType={room.mediaType} />
 
-		{#if isDuo && suggestions.length}
+		{#if isPersistent && suggestions.length}
 			<section class="suggest">
 				<h2>Para assistir juntos</h2>
 				<div class="suggest-row">
@@ -483,12 +531,56 @@
 		{/if}
 
 		<footer>
-			<button class="ghost" onclick={handleLeave}>Sair da sala</button>
-			{#if isCreator}
+			<button class="ghost" onclick={handleLeave}>
+				{isCrew ? 'Sair do grupo' : 'Sair da sala'}
+			</button>
+			{#if isCrew && isCreator}
+				<button
+					class="ghost"
+					onclick={() => {
+						showInvite = !showInvite;
+						if (showInvite) void loadInviteable();
+					}}
+				>
+					Convidar
+				</button>
+			{/if}
+			{#if isCreator && !isCrew}
 				<button class="ghost" onclick={() => (showSettings = true)}>Configurar sala</button>
-				<button class="ghost danger" onclick={handleFinish}>Encerrar sala</button>
+			{/if}
+			{#if isCreator}
+				<button class="ghost danger" onclick={handleFinish}>
+					{isCrew ? 'Encerrar grupo' : 'Encerrar sala'}
+				</button>
 			{/if}
 		</footer>
+
+		{#if showInvite && isCrew}
+			<div class="invite">
+				{#each inviteable as p (p.uid)}
+					<label class="invite-row">
+						<input
+							type="checkbox"
+							checked={invitePicked.has(p.uid)}
+							onchange={() => {
+								const next = new Set(invitePicked);
+								if (next.has(p.uid)) next.delete(p.uid);
+								else next.add(p.uid);
+								invitePicked = next;
+							}}
+						/>
+						{p.name}
+					</label>
+				{:else}
+					<p class="hint">Todas as suas conexões já estão no grupo (ou convidadas).</p>
+				{/each}
+				{#if inviteable.length}
+					<button class="ghost" onclick={() => void sendInvites()} disabled={!invitePicked.size}>
+						Enviar {invitePicked.size || ''} convite{invitePicked.size === 1 ? '' : 's'}
+					</button>
+				{/if}
+			</div>
+		{/if}
 	{/if}
 
 	{#if showSettings && room}
@@ -671,6 +763,34 @@
 	.ghost.danger {
 		border-color: #e50914;
 		color: #e50914;
+	}
+	.kind {
+		font-size: 0.9rem;
+		margin-left: 0.25rem;
+	}
+	.invite {
+		width: 100%;
+		border: 1px solid #333;
+		border-radius: 0.75rem;
+		padding: 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.invite-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.85rem;
+		color: #ccc;
+	}
+	.invite .hint {
+		color: #777;
+		font-size: 0.8rem;
+		margin: 0;
+	}
+	.invite .ghost {
+		align-self: flex-end;
 	}
 	.skeleton-card {
 		width: min(90vw, 22rem);

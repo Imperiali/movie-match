@@ -18,6 +18,14 @@
 		subscribeFollowers,
 		subscribeFollowing
 	} from '#lib/firebase/follows';
+	import {
+		acceptCrew,
+		createCrew,
+		crewRoomId,
+		declineCrew,
+		myCrewInvites
+	} from '#lib/firebase/crews';
+	import { goto } from '$app/navigation';
 	import TasteCard from '#lib/components/TasteCard.svelte';
 	import LibraryGrid from '#lib/components/LibraryGrid.svelte';
 	import WatchedGrid from '#lib/components/WatchedGrid.svelte';
@@ -38,6 +46,13 @@
 	let searchInput = $state('');
 	let searchResult = $state<'idle' | 'found' | 'empty'>('idle');
 	let suggestions = $state<{ uid: string; profile: UserProfile }[]>([]);
+
+	// Grupos fixos (crew): convites recebidos e criação com conexões mútuas
+	let crewInvites = $state<{ roomId: string; name: string; inviterName: string }[]>([]);
+	let showCreateCrew = $state(false);
+	let crewName = $state('');
+	let crewPicked = $state<Set<string>>(new Set());
+	let crewBusy = $state(false);
 
 	$effect(() => {
 		if (tab !== 'connections' || !$user) return;
@@ -62,6 +77,20 @@
 				.map(([uid, profile]) => ({ uid, profile }))
 				.slice(0, 8);
 		})();
+		// Convites de grupos pendentes.
+		void myCrewInvites()
+			.then(async (invites) => {
+				const inviters = await getProfiles(invites.map((i) => i.room.createdBy));
+				crewInvites = invites.map((i) => ({
+					roomId: i.roomId,
+					name: i.room.name || 'Grupo sem nome',
+					inviterName:
+						inviters.get(i.room.createdBy)?.displayName ??
+						inviters.get(i.room.createdBy)?.handle ??
+						'Alguém'
+				}));
+			})
+			.catch(() => {});
 		return () => {
 			unsubFollowing();
 			unsubFollowers();
@@ -130,6 +159,28 @@
 	async function toggleShare() {
 		if (!profile) return;
 		await updateSettings({ shareLikesWithDuos: !profile.settings.shareLikesWithDuos });
+	}
+
+	async function answerCrewInvite(roomId: string, accept: boolean) {
+		crewInvites = crewInvites.filter((i) => i.roomId !== roomId);
+		if (accept) {
+			await acceptCrew(roomId);
+			void goto(resolve('/room/[roomId]', { roomId }));
+		} else {
+			await declineCrew(roomId);
+		}
+	}
+
+	async function submitCrew() {
+		if (!crewName.trim() || crewPicked.size < 2 || crewPicked.size > 7 || crewBusy) return;
+		crewBusy = true;
+		try {
+			const crewId = await createCrew(crewName.trim(), [...crewPicked]);
+			void goto(resolve('/room/[roomId]', { roomId: crewRoomId(crewId, 'movie') }));
+		} catch (e) {
+			feedback = e instanceof Error ? e.message : 'Não foi possível criar o grupo';
+			crewBusy = false;
+		}
 	}
 </script>
 
@@ -255,6 +306,59 @@
 					{#if extra}<span class="mutual">{extra}</span>{/if}
 				</li>
 			{/snippet}
+
+			{#if crewInvites.length}
+				<h2 class="section">Convites de grupos</h2>
+				<ul class="people">
+					{#each crewInvites as invite (invite.roomId)}
+						<li class="invite-row">
+							<span><strong>{invite.name}</strong> — convite de {invite.inviterName}</span>
+							<span class="invite-actions">
+								<button onclick={() => void answerCrewInvite(invite.roomId, true)}>
+									Aceitar
+								</button>
+								<button class="decline" onclick={() => void answerCrewInvite(invite.roomId, false)}>
+									Recusar
+								</button>
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if mutualSet.size >= 2}
+				{#if showCreateCrew}
+					<div class="crew-form">
+						<input bind:value={crewName} placeholder="Nome do grupo" maxlength="40" />
+						{#each [...mutualSet] as uid (uid)}
+							<label class="crew-pick">
+								<input
+									type="checkbox"
+									checked={crewPicked.has(uid)}
+									onchange={() => {
+										const next = new Set(crewPicked);
+										if (next.has(uid)) next.delete(uid);
+										else next.add(uid);
+										crewPicked = next;
+									}}
+								/>
+								{personName(uid)}
+							</label>
+						{/each}
+						<button
+							onclick={() => void submitCrew()}
+							disabled={crewBusy || !crewName.trim() || crewPicked.size < 2}
+						>
+							{crewBusy ? 'Criando…' : `Criar grupo (${crewPicked.size + 1} pessoas)`}
+						</button>
+						<p class="muted">De 3 a 8 pessoas; cada convidado precisa aceitar.</p>
+					</div>
+				{:else}
+					<button class="crew-toggle" onclick={() => (showCreateCrew = true)}>
+						+ Criar grupo
+					</button>
+				{/if}
+			{/if}
 
 			{#if mutualSet.size}
 				<h2 class="section">Duplas</h2>
@@ -533,6 +637,77 @@
 		margin-left: 0.5rem;
 		font-size: 0.75rem;
 		color: #4ade80;
+	}
+	.invite-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.invite-actions {
+		display: flex;
+		gap: 0.4rem;
+	}
+	.invite-actions button {
+		border: 1px solid #555;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: #ccc;
+		font-size: 0.75rem;
+		padding: 0.3rem 0.6rem;
+		cursor: pointer;
+	}
+	.invite-actions .decline {
+		border-color: #e50914;
+		color: #e50914;
+	}
+	.crew-toggle {
+		border: 1px dashed #444;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: #ccc;
+		padding: 0.6rem;
+		width: 100%;
+		cursor: pointer;
+		font-size: 0.85rem;
+	}
+	.crew-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		border: 1px solid #333;
+		border-radius: 0.75rem;
+		padding: 0.75rem;
+	}
+	.crew-form > input {
+		padding: 0.5rem;
+		border: 1px solid #444;
+		border-radius: 0.5rem;
+		background: #1c1c1c;
+		color: #eee;
+	}
+	.crew-pick {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.85rem;
+		color: #ccc;
+	}
+	.crew-form > button {
+		padding: 0.6rem;
+		border: none;
+		border-radius: 0.5rem;
+		background: #e50914;
+		color: #fff;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.crew-form > button:disabled {
+		opacity: 0.5;
+	}
+	.crew-form .muted {
+		font-size: 0.75rem;
+		margin: 0;
 	}
 	.feedback {
 		color: #4ade80;

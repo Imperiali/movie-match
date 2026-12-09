@@ -71,7 +71,7 @@
 - [x] Sala da dupla automática no follow mútuo (`kind: 'duo'`, id determinístico; filmes na hora, séries ao abrir a aba)
 - [x] Semeadura de matches pela interseção das bibliotecas (opção B: `get` pontual, teto 500, lotes de 20)
 - [x] Sincronização contínua de likes de outras salas para a dupla + deck priorizando curtidas da dupla
-- [ ] Grupos fixos (`kind: 'crew'`, 3–8 membros): convite entre conexões mútuas, semeadura por pares mútuos com critério 2+ curtidas, sincronização contínua — **fase 10**
+- [x] Grupos fixos (`kind: 'crew'`, 3–8 membros): convite entre conexões mútuas, semeadura por pares mútuos com critério 2+ curtidas, sincronização contínua — **fase 10**
 - [x] Tela global de matches pendentes (`/matches`, agrupada por sala/pessoa, com "Vamos ver esse" e dispensar)
 - [x] Sugestões "Para assistir juntos" (duplas; recomendações dos matches + gêneros em comum) + score de compatibilidade (cosseno de gêneros + interseção, mín. 20 swipes)
 - [ ] _Standby (plano Blaze)_: interseção privada via Function (opção A), push de novo match/seguidor
@@ -101,9 +101,12 @@
 
 ## Fase 10 — Grupos fixos (`crew`)
 
-- [ ] `kind: 'crew'`, 3–8 membros, convite apenas entre conexões mútuas
-- [ ] Semeadura por pares mútuos com critério 2+ curtidas; sincronização contínua
-- [ ] UI de crew no perfil e no painel de salas
+- [x] `kind: 'crew'`, 3–8 membros, convite apenas entre conexões mútuas (lotes de 4 nas rules), aceite obrigatório
+- [x] Uma sala por tipo de mídia (`crew_{id}_{mediaType}`): filmes na criação, séries ao abrir a aba
+- [x] Semeadura incremental por pares mútuos (opção B, `get` pontual) com critério 2+ curtidas e `voterIds` acumulando
+- [x] Sincronização contínua de likes para grupos (teto de 10 grupos por usuário) + deck priorizado
+- [x] Aceite/recusa de convite em `/me`, saída remove de `participants`, bloqueio tira quem bloqueia dos grupos em comum
+- [x] UI: criação e convites na aba Conexões, card de grupo no painel (abas Filmes/Séries), convite a novas conexões pelo criador na sala, sugestões com média das afinidades + penalidade
 
 ## Decisões tomadas (ver produto.md)
 

@@ -8,6 +8,7 @@
 	import { getProfileByHandle } from '#lib/firebase/profile';
 	import { block, follow, isFollowing, isMutual, unfollow } from '#lib/firebase/follows';
 	import { ensureDuoRoom, onFollow, onUnfollow } from '#lib/firebase/duos';
+	import { leaveCrewsWith } from '#lib/firebase/crews';
 	import { compatibility, getTaste } from '#lib/duo-suggest';
 	import { MIN_SWIPES_FOR_TASTE } from '#lib/taste';
 	import TasteCard from '#lib/components/TasteCard.svelte';
@@ -89,6 +90,7 @@
 		busy = true;
 		await block(uid);
 		await onUnfollow(uid);
+		void leaveCrewsWith(uid).catch(() => {}); // quem bloqueia sai dos grupos em comum
 		following = false;
 		mutual = false;
 		busy = false;
