@@ -11,7 +11,6 @@ import {
 	runTransaction,
 	serverTimestamp,
 	setDoc,
-	updateDoc,
 	where,
 	type DocumentReference,
 	type Transaction,
@@ -335,13 +334,6 @@ export function subscribeMembers(
 ): Unsubscribe {
 	return onSnapshot(collection(db, 'rooms', roomId, 'members'), (snapshot) => {
 		callback(snapshot.docs.map((d) => ({ uid: d.id, ...(d.data() as Member) })));
-	});
-}
-
-export async function markWatched(roomId: string, movieId: number): Promise<void> {
-	await updateDoc(doc(db, 'rooms', roomId, 'matches', String(movieId)), {
-		watched: true,
-		watchedAt: serverTimestamp()
 	});
 }
 

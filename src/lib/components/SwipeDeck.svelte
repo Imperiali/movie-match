@@ -9,7 +9,8 @@
 		onUndo,
 		canUndo = false,
 		onNeedMore,
-		onInfo
+		onInfo,
+		onWatched
 	}: {
 		deck: TmdbTitle[];
 		onSwipe: (title: TmdbTitle, direction: SwipeDirection) => void;
@@ -18,6 +19,7 @@
 		canUndo?: boolean;
 		onNeedMore?: () => void;
 		onInfo?: (title: TmdbTitle) => void;
+		onWatched?: (title: TmdbTitle) => void;
 	} = $props();
 
 	function handleSwipe(direction: SwipeDirection, id: number) {
@@ -26,6 +28,15 @@
 		const [top] = deck.splice(idx, 1);
 		deck = [...deck];
 		onSwipe(top, direction);
+		if (deck.length < 5) onNeedMore?.();
+	}
+
+	function handleWatched(id: number) {
+		const idx = deck.findIndex((t) => t.id === id);
+		if (idx === -1) return;
+		const [top] = deck.splice(idx, 1);
+		deck = [...deck];
+		onWatched?.(top);
 		if (deck.length < 5) onNeedMore?.();
 	}
 </script>
@@ -67,6 +78,15 @@
 			disabled={!deck.length || !onInfo}
 		>
 			ⓘ
+		</button>
+		<button
+			class="seen"
+			onclick={() => deck[0] && handleWatched(deck[0].id)}
+			aria-label="Já vi"
+			disabled={!deck.length || !onWatched}
+			title="Já vi"
+		>
+			✓
 		</button>
 		<button
 			class="super"
@@ -146,6 +166,13 @@
 	.actions .super {
 		color: #60a5fa;
 		border-color: #60a5fa;
+		width: 2.8rem;
+		height: 2.8rem;
+		font-size: 1.1rem;
+	}
+	.actions .seen {
+		color: #f9a8d4;
+		border-color: #f9a8d4;
 		width: 2.8rem;
 		height: 2.8rem;
 		font-size: 1.1rem;

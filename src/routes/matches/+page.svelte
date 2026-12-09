@@ -13,6 +13,7 @@
 	} from 'firebase/firestore';
 	import { auth, db } from '#lib/firebase/app';
 	import { getProfiles } from '#lib/firebase/profile';
+	import { confirmWatched } from '#lib/firebase/watched';
 	import { posterUrl } from '#lib/tmdb/client';
 	import TitleModal from '#lib/components/TitleModal.svelte';
 	import type { MediaType, RoomMatch, UserProfile } from '#lib/types';
@@ -94,6 +95,16 @@
 		});
 	}
 
+	/** "Assistido": confirmação individual — sai da lista de pendentes. */
+	async function watched(group: RoomGroup, matchId: string) {
+		await confirmWatched(group.roomId, Number(matchId));
+		groups = groups
+			.map((g) =>
+				g.roomId === group.roomId ? { ...g, matches: g.matches.filter((m) => m.id !== matchId) } : g
+			)
+			.filter((g) => g.matches.length);
+	}
+
 	/** Some da lista global só para mim — o match continua na sala. */
 	async function dismiss(group: RoomGroup, matchId: string) {
 		const uid = auth.currentUser?.uid;
@@ -149,6 +160,9 @@
 							<p class="title">{match.title}</p>
 							<div class="actions">
 								<button onclick={() => void pick(group, match.id)}>Vamos ver esse</button>
+								<button class="watched-btn" onclick={() => void watched(group, match.id)}>
+									Assistido
+								</button>
 								<button class="dismiss" onclick={() => void dismiss(group, match.id)}>✕</button>
 							</div>
 						</article>
@@ -254,6 +268,10 @@
 	.actions .dismiss {
 		flex: 0 0 auto;
 		color: #888;
+	}
+	.actions .watched-btn {
+		border-color: #4ade80;
+		color: #4ade80;
 	}
 	a {
 		color: #e50914;

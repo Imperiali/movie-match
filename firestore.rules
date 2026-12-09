@@ -195,8 +195,9 @@ service cloud.firestore {
 				match /ratings/{uid} {
 					allow read: if request.auth.uid == uid
 						|| (isMember(roomId)
-							&& get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.ratingsRevealed == true);
+							&& get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.get('ratingsRevealed', false) == true);
 					allow create, update: if request.auth.uid == uid && isMember(roomId)
+						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.get('watchedBy', [])
 						&& request.resource.data.rating >= 0.5 && request.resource.data.rating <= 5;
 					allow delete: if request.auth.uid == uid && isMember(roomId);
 				}
@@ -205,7 +206,7 @@ service cloud.firestore {
 					allow read: if isMember(roomId);
 					// Só quem confirmou que assistiu comenta (está em watchedBy).
 					allow create: if isMember(roomId)
-						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.watchedBy
+						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)/matches/$(movieId)).data.get('watchedBy', [])
 						&& request.resource.data.uid == request.auth.uid
 						&& request.resource.data.text.size() <= 500;
 					// Autor edita (texto/spoiler/editedAt) ou exclui o próprio comentário.

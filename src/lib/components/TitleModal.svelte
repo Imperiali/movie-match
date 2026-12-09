@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { details, logoUrl, posterUrl, titleYear, watchProviders } from '#lib/tmdb/client';
 	import { addToLibrary, isInLibrary, removeFromLibrary } from '#lib/firebase/library';
+	import { connectionsReviews, getWatched, markWatchedTitle, review } from '#lib/firebase/watched';
+	import { getMutuals } from '#lib/firebase/follows';
+	import { getProfiles } from '#lib/firebase/profile';
+	import StarRating from './StarRating.svelte';
 	import type { TmdbDetails } from '#lib/tmdb/types';
-	import type { MediaType, WatchProvider } from '#lib/types';
+	import type { MediaType, WatchProvider, WatchedEntry } from '#lib/types';
 
 	let {
 		mediaType,
@@ -28,6 +32,9 @@
 	let loading = $state(true);
 	let inLibrary = $state(false);
 	let libraryBusy = $state(false);
+	let watched = $state<WatchedEntry | null>(null);
+	let watchedBusy = $state(false);
+	let connectionReviews = $state<{ uid: string; name: string; entry: WatchedEntry }[]>([]);
 
 	const shownProviders = $derived(providers ?? providerList);
 
@@ -36,6 +43,24 @@
 		void isInLibrary(mediaType, movieId)
 			.then((v) => (inLibrary = v))
 			.catch(() => {});
+		void getWatched(mediaType, movieId)
+			.then((w) => (watched = w))
+			.catch(() => {});
+		void (async () => {
+			const mutuals = await getMutuals().catch(() => [] as string[]);
+			if (!mutuals.length) return;
+			const [reviews, profiles] = await Promise.all([
+				connectionsReviews(mutuals, mediaType, movieId),
+				getProfiles(mutuals)
+			]);
+			connectionReviews = reviews
+				.filter((r) => r.entry.rating !== undefined || r.entry.comment)
+				.map((r) => ({
+					uid: r.uid,
+					name: profiles.get(r.uid)?.displayName || profiles.get(r.uid)?.handle || 'Conexão',
+					entry: r.entry
+				}));
+		})();
 		void details(mediaType, movieId).then((d) => {
 			detail = d;
 			loading = false;
@@ -80,6 +105,42 @@
 			libraryBusy = false;
 		}
 	}
+
+	async function markWatched() {
+		if (!detail || watchedBusy) return;
+		watchedBusy = true;
+		try {
+			await markWatchedTitle({
+				tmdbId: movieId,
+				mediaType,
+				title,
+				posterPath,
+				genreIds: detail.genres.map((g) => g.id),
+				year: titleYear(detail),
+				originalLanguage: detail.original_language
+			});
+			watched = await getWatched(mediaType, movieId);
+			inLibrary = false; // saiu de "Quero ver" para "Assistidos"
+		} finally {
+			watchedBusy = false;
+		}
+	}
+
+	async function rate(rating: number) {
+		if (!detail) return;
+		if (!rating) return; // limpar nota: mantém assistido — edição completa no diário
+		await review({
+			tmdbId: movieId,
+			mediaType,
+			title,
+			posterPath,
+			genreIds: detail.genres.map((g) => g.id),
+			year: titleYear(detail),
+			originalLanguage: detail.original_language,
+			rating
+		});
+		watched = await getWatched(mediaType, movieId);
+	}
 </script>
 
 <div class="backdrop" onclick={onclose} role="presentation"></div>
@@ -121,6 +182,31 @@
 	<button class="want" class:in-library={inLibrary} onclick={toggleLibrary} disabled={libraryBusy}>
 		{inLibrary ? '✓ Na sua biblioteca' : '♥ Quero ver'}
 	</button>
+
+	{#if watched}
+		<div class="watched-box">
+			<p class="watched-line">✓ Assistido — como foi?</p>
+			<StarRating value={watched.rating ?? 0} onRate={(r: number) => void rate(r)} />
+		</div>
+	{:else}
+		<button class="seen" onclick={markWatched} disabled={watchedBusy}>Já vi</button>
+	{/if}
+
+	{#if connectionReviews.length}
+		<div class="connections">
+			<p class="where">O que suas conexões acharam:</p>
+			{#each connectionReviews as r (r.uid)}
+				<p class="creview">
+					<strong>{r.name}</strong>
+					{#if r.entry.rating !== undefined}
+						★ {r.entry.rating}{/if}
+					{#if r.entry.comment}
+						<span class:spoiler={r.entry.spoiler}>{r.entry.comment}</span>
+					{/if}
+				</p>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -230,5 +316,45 @@
 	}
 	.want:disabled {
 		opacity: 0.5;
+	}
+	.seen {
+		width: 100%;
+		margin-top: 0.5rem;
+		padding: 0.55rem;
+		border: 1px solid #444;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: #ccc;
+		cursor: pointer;
+	}
+	.watched-box {
+		margin-top: 0.75rem;
+		padding: 0.6rem;
+		border: 1px solid #333;
+		border-radius: 0.5rem;
+		text-align: center;
+	}
+	.watched-line {
+		margin: 0 0 0.4rem;
+		font-size: 0.8rem;
+		color: #4ade80;
+	}
+	.connections {
+		margin-top: 1rem;
+	}
+	.creview {
+		font-size: 0.8rem;
+		color: #ccc;
+		margin: 0.3rem 0;
+	}
+	.creview strong {
+		color: #eee;
+	}
+	.spoiler {
+		filter: blur(4px);
+		cursor: pointer;
+	}
+	.spoiler:hover {
+		filter: none;
 	}
 </style>

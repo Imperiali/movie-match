@@ -78,13 +78,14 @@
 
 ## Fase 8 — Assistidos e reviews ([proposta 03](./propostas/03-assistidos-e-reviews.md))
 
-- [ ] Diário de assistidos por usuário (`users/{uid}/watched`) + "Já vi" no deck e no detalhe
-- [ ] Assistidos fora do deck (opção por sala para incluir)
-- [ ] Review com estrelas (0,5–5) e comentário com spoiler
-- [ ] Review em conjunto na sala com notas reveladas juntas + comentários no match
-- [ ] Notas alimentando o traço de preferência
-- [ ] "O que suas conexões acharam" no detalhe do título
-- [ ] Nota pública agregada (`titles/{key}`, requer Function) + denúncia de review
+- [x] Diário de assistidos por usuário (`users/{uid}/watched`) + "Já vi" no deck (botão ✓) e no detalhe
+- [x] `confirmWatched` por membro (`watchedBy`); `watched` do match derivado; "Assistido" em `/matches` também confirma
+- [x] Review com estrelas (0,5–5, `StarRating`) e comentário com spoiler no diário
+- [x] Review em conjunto: notas em `matches/{id}/ratings/{uid}` ocultas até `ratedBy ⊇ watchedBy` → `ratingsRevealed`; thread de comentários só para quem confirmou
+- [x] Notas alimentando o traço de preferência (`ratingWeight`, assistido sem nota = sinal fraco)
+- [x] "O que suas conexões acharam" no detalhe do título (reviews de mútuos visíveis)
+- [ ] Reações em comentários, paginação de comentários, badge de comentários novos — refinamentos
+- [ ] Nota pública agregada (`titles/{key}`, requer Function) + denúncia de review — _standby (Blaze)_
 
 ## Decisões tomadas (ver produto.md)
 

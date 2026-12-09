@@ -20,6 +20,7 @@
 	} from '#lib/firebase/follows';
 	import TasteCard from '#lib/components/TasteCard.svelte';
 	import LibraryGrid from '#lib/components/LibraryGrid.svelte';
+	import WatchedGrid from '#lib/components/WatchedGrid.svelte';
 	import type { UserProfile, Visibility } from '#lib/types';
 
 	let profile = $state<UserProfile | null>(null);
@@ -221,7 +222,7 @@
 		{#if tab === 'library'}
 			<LibraryGrid uid={$user.uid} canRemove />
 		{:else if tab === 'watched'}
-			<p class="muted">Seu diário de assistidos chega na fase de reviews.</p>
+			<WatchedGrid uid={$user.uid} />
 		{:else}
 			<div class="name-edit">
 				<input

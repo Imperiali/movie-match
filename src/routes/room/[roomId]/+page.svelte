@@ -13,7 +13,6 @@
 	import {
 		getMySwipes,
 		leaveRoom,
-		markWatched,
 		recordSwipe,
 		subscribeMatches,
 		subscribeMembers,
@@ -23,6 +22,7 @@
 	} from '#lib/firebase/votes';
 	import { auth, db } from '#lib/firebase/app';
 	import { syncDuoLike } from '#lib/firebase/duos';
+	import { markWatchedTitle } from '#lib/firebase/watched';
 	import { duoSuggestions, getTaste, votedInRoom, type DuoSuggestion } from '#lib/duo-suggest';
 	import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 	import { goto } from '$app/navigation';
@@ -172,6 +172,29 @@
 			console.error('Falha ao registrar swipe', e);
 			toast = 'Não foi possível registrar o voto';
 			setTimeout(() => (toast = ''), 4000);
+		}
+	}
+
+	/** "Já vi" no deck: sai da pilha sem like/dislike e abre a avaliação. */
+	async function handleWatched(title: TmdbTitle) {
+		watchedIds.set(title.id, true);
+		try {
+			await markWatchedTitle({
+				tmdbId: title.id,
+				mediaType: room?.mediaType ?? 'movie',
+				title: title.title ?? title.name ?? '',
+				posterPath: title.poster_path ?? '',
+				genreIds: title.genre_ids ?? [],
+				year: titleYear(title),
+				originalLanguage: title.original_language
+			});
+			detailTitle = title; // modal já oferece as estrelas
+			toast = 'Marcado como assistido';
+			setTimeout(() => (toast = ''), 3000);
+		} catch {
+			watchedIds.delete(title.id);
+			toast = 'Não foi possível marcar como assistido';
+			setTimeout(() => (toast = ''), 3000);
 		}
 	}
 
@@ -382,12 +405,7 @@
 		<div class="finished">
 			<h1>Sala encerrada</h1>
 			<p>Essa sessão expirou ou foi encerrada.</p>
-			<MatchList
-				{matches}
-				{members}
-				mediaType={room?.mediaType ?? 'movie'}
-				onMarkWatched={(id: number) => void markWatched(roomId, id)}
-			/>
+			<MatchList {matches} {members} {roomId} mediaType={room?.mediaType ?? 'movie'} />
 			<a href={resolve('/')}>Voltar para o início</a>
 		</div>
 	{:else if room}
@@ -436,18 +454,14 @@
 			canUndo={lastSwipe !== null}
 			onNeedMore={loadMore}
 			onInfo={(t: TmdbTitle) => (detailTitle = t)}
+			onWatched={handleWatched}
 		/>
 
 		{#if isDuo && matches.length}
 			<p class="duo-count">Vocês já têm {matches.length} matches!</p>
 		{/if}
 
-		<MatchList
-			{matches}
-			{members}
-			mediaType={room.mediaType}
-			onMarkWatched={(id: number) => void markWatched(roomId, id)}
-		/>
+		<MatchList {matches} {members} {roomId} mediaType={room.mediaType} />
 
 		{#if isDuo && suggestions.length}
 			<section class="suggest">

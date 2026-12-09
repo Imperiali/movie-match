@@ -68,6 +68,7 @@ export interface RoomMatch {
 	watchedAt?: Timestamp;
 	origin?: 'swipe' | 'library'; // ausente = 'swipe' (matches antigos)
 	watchedBy?: string[];
+	ratedBy?: string[]; // quem já avaliou — revela notas quando ⊇ watchedBy
 	ratingsRevealed?: boolean;
 	queuedAt?: Timestamp;
 	dismissedBy?: string[];
@@ -111,6 +112,41 @@ export interface LibraryEntry {
 	sourceRoomIds: string[];
 	firstLikedAt: Timestamp;
 	lastLikedAt: Timestamp;
+}
+
+export interface WatchedEntry {
+	tmdbId: number;
+	mediaType: MediaType;
+	title: string;
+	posterPath: string;
+	watchedAt: Timestamp;
+	dateUnknown?: boolean; // importado sem data (ex.: letterboxd watched.csv)
+	withUids?: string[]; // com quem assistiu (membros da sala de origem)
+	providerId?: number;
+	rewatchCount?: number;
+	rating?: number; // 0,5–5
+	comment?: string; // até 1.000 chars
+	spoiler?: boolean;
+	visibility: Visibility; // da review (nota + comentário)
+	source: WatchedSource;
+	roomIds?: string[]; // salas onde o match virou assistido
+	importId?: string;
+	updatedAt?: Timestamp;
+}
+
+export interface MatchRating {
+	rating: number; // 0,5–5
+	ratedAt: Timestamp;
+}
+
+export interface MatchComment {
+	uid: string;
+	text: string; // até 500 chars
+	spoiler: boolean;
+	replyToId?: string;
+	nickname?: string;
+	createdAt: Timestamp;
+	editedAt?: Timestamp;
 }
 
 export interface TasteProfile {

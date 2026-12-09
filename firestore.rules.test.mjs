@@ -140,6 +140,15 @@ async function seedDoc(path, fields) {
 	assert.ok(response.ok, `seedDoc ${path} falhou: ${response.status}`);
 }
 
+// Atalhos para montar documentos via REST do emulador.
+/** @param {string} v */
+const str = (v) => ({ stringValue: v });
+/** @param {number} v */
+const num = (v) => ({ integerValue: v });
+/** @param {unknown[]} items */
+const arr = (items = []) => ({ arrayValue: { values: items } });
+const ts = { timestampValue: new Date(0).toISOString() };
+
 /** Garante o doc de perfil com as settings padrão de um usuário real. */
 async function seedProfile(uid, overrides = {}) {
 	await seedDoc(`users/${uid}`, {
@@ -304,6 +313,76 @@ void test('duo room creation requires deterministic id, sorted participants and 
 				{ code: '', mediaType: 'movie' },
 				{ merge: true }
 			),
+			{ code: 'permission-denied' }
+		);
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});
+
+void test('match ratings and comments require watchedBy confirmation', async () => {
+	try {
+		const a = await client();
+		const b = await client();
+		const roomId = `room_${Math.random().toString(36).slice(2, 10)}`;
+		// Sala comum semeada com os dois membros e um match assistido por A.
+		await seedDoc(`rooms/${roomId}`, {
+			code: str('ABC123'),
+			createdBy: str(a.uid),
+			status: str('open'),
+			mode: str('continuous'),
+			mediaType: str('movie'),
+			matchRule: str('two'),
+			recycleAfterDays: num(30),
+			filters: { mapValue: { fields: { genres: arr() } } }
+		});
+		await seedDoc(`rooms/${roomId}/members/${a.uid}`, { isActive: { booleanValue: true } });
+		await seedDoc(`rooms/${roomId}/members/${b.uid}`, { isActive: { booleanValue: true } });
+		await seedDoc(`rooms/${roomId}/matches/100`, {
+			movieId: num(100),
+			title: str('Filme'),
+			posterPath: str('/p.jpg'),
+			voterIds: arr([str(a.uid), str(b.uid)]),
+			matchedAt: ts,
+			watched: { booleanValue: true },
+			watchedBy: arr([str(a.uid)]),
+			providers: arr()
+		});
+
+		// Quem confirmou (A) avalia e comenta; quem não confirmou (B) é negado.
+		await setDoc(doc(a.db, 'rooms', roomId, 'matches', '100', 'ratings', a.uid), {
+			rating: 4.5,
+			ratedAt: new Date()
+		});
+		await assert.rejects(
+			setDoc(doc(b.db, 'rooms', roomId, 'matches', '100', 'ratings', b.uid), {
+				rating: 5,
+				ratedAt: new Date()
+			}),
+			{ code: 'permission-denied' }
+		);
+		const { addDoc, collection } = await import('firebase/firestore');
+		await addDoc(collection(a.db, 'rooms', roomId, 'matches', '100', 'comments'), {
+			uid: a.uid,
+			text: 'Adorei!',
+			spoiler: false,
+			createdAt: new Date()
+		});
+		await assert.rejects(
+			addDoc(collection(b.db, 'rooms', roomId, 'matches', '100', 'comments'), {
+				uid: b.uid,
+				text: 'Não vi ainda',
+				spoiler: false,
+				createdAt: new Date()
+			}),
+			{ code: 'permission-denied' }
+		);
+		// Nota fora da faixa 0,5–5 é negada.
+		await assert.rejects(
+			setDoc(doc(a.db, 'rooms', roomId, 'matches', '100', 'ratings', a.uid), {
+				rating: 6,
+				ratedAt: new Date()
+			}),
 			{ code: 'permission-denied' }
 		);
 	} finally {
