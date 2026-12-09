@@ -22,11 +22,16 @@
 		onWatched?: (title: TmdbTitle) => void;
 	} = $props();
 
+	function vibrate(ms = 15) {
+		navigator.vibrate?.(ms);
+	}
+
 	function handleSwipe(direction: SwipeDirection, id: number) {
 		const idx = deck.findIndex((t) => t.id === id);
 		if (idx === -1) return; // card já saiu da pilha (ex.: botão clicado durante a animação)
 		const [top] = deck.splice(idx, 1);
 		deck = [...deck];
+		vibrate();
 		onSwipe(top, direction);
 		if (deck.length < 5) onNeedMore?.();
 	}
@@ -36,6 +41,7 @@
 		if (idx === -1) return;
 		const [top] = deck.splice(idx, 1);
 		deck = [...deck];
+		vibrate();
 		onWatched?.(top);
 		if (deck.length < 5) onNeedMore?.();
 	}
@@ -59,6 +65,26 @@
 		{/if}
 	</div>
 
+	<div class="secondary">
+		<button
+			class="chip"
+			onclick={() => deck[0] && onInfo?.(deck[0])}
+			disabled={!deck.length || !onInfo}
+		>
+			ⓘ Detalhes
+		</button>
+		<button
+			class="chip"
+			onclick={() => deck[0] && handleWatched(deck[0].id)}
+			disabled={!deck.length || !onWatched}
+		>
+			✓ Já vi
+		</button>
+		<button class="chip" onclick={() => onUndo?.()} disabled={!canUndo}>
+			↩ Desfazer
+		</button>
+	</div>
+
 	<div class="actions">
 		<button
 			class="nope"
@@ -67,26 +93,6 @@
 			disabled={!deck.length}
 		>
 			✕
-		</button>
-		<button class="undo" onclick={() => onUndo?.()} aria-label="Desfazer" disabled={!canUndo}>
-			↩
-		</button>
-		<button
-			class="info"
-			onclick={() => deck[0] && onInfo?.(deck[0])}
-			aria-label="Detalhes"
-			disabled={!deck.length || !onInfo}
-		>
-			ⓘ
-		</button>
-		<button
-			class="seen"
-			onclick={() => deck[0] && handleWatched(deck[0].id)}
-			aria-label="Já vi"
-			disabled={!deck.length || !onWatched}
-			title="Já vi"
-		>
-			✓
 		</button>
 		<button
 			class="super"
@@ -130,20 +136,55 @@
 		border-radius: var(--radius-lg);
 		color: var(--text-muted);
 	}
+	.secondary {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-full);
+		background: var(--surface);
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		cursor: pointer;
+		min-height: 36px;
+		transition:
+			border-color 0.15s,
+			color 0.15s;
+	}
+	.chip:hover:not(:disabled) {
+		border-color: var(--border-strong);
+		color: var(--text);
+	}
+	.chip:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
 	.actions {
 		display: flex;
+		align-items: center;
 		gap: var(--space-5);
 		padding-bottom: var(--safe-bottom);
 	}
 	.actions button {
-		width: 3.5rem;
-		height: 3.5rem;
+		width: 4rem;
+		height: 4rem;
 		border-radius: var(--radius-full);
 		border: 2px solid var(--border-strong);
 		background: var(--surface-2);
 		color: var(--text);
-		font-size: 1.4rem;
+		font-size: 1.6rem;
 		cursor: pointer;
+		transition:
+			transform 0.1s,
+			border-color 0.15s;
+	}
+	.actions button:active:not(:disabled) {
+		transform: scale(0.92);
 	}
 	.actions button:disabled {
 		opacity: 0.35;
@@ -157,26 +198,12 @@
 		color: var(--success);
 		border-color: var(--success);
 	}
-	.actions .info {
-		color: var(--text-muted);
-		border-color: var(--text-muted);
-		width: 2.8rem;
-		height: 2.8rem;
-		font-size: 1.1rem;
-	}
 	.actions .super {
 		color: var(--super);
 		border-color: var(--super);
-		width: 2.8rem;
-		height: 2.8rem;
-		font-size: 1.1rem;
-	}
-	.actions .seen {
-		color: var(--seen);
-		border-color: var(--seen);
-		width: 2.8rem;
-		height: 2.8rem;
-		font-size: 1.1rem;
+		width: 3rem;
+		height: 3rem;
+		font-size: 1.2rem;
 	}
 	.empty button {
 		padding: 0.6rem 1.2rem;

@@ -55,13 +55,15 @@ Hoje o login mora na home junto com nickname/código de sala. Separar clareia os
 
 Problema: 6 botões competindo na mesma linha.
 
-- [ ] Hierarquia: **2 primários grandes** (✕ passa, ♥ quero) flanqueando **1 destaque** (★ amo), secundários (↩ desfazer, ⓘ detalhes) menores e fora do eixo principal
-- [ ] "Já vi" (✓) sai da barra de ações → gesto dedicado (swipe para baixo) ou botão no card/modal de detalhes
-- [ ] Labels acessíveis + tooltips/hints na primeira sessão (onboarding de gestos)
-- [ ] Feedback visual de direção durante o drag (overlay "QUERO"/"PASSO"/"AMO" colorido no card)
-- [ ] Haptic + animação de partículas/leve shake no match
+- [x] Hierarquia: **2 primários grandes** (✕ passa, ♥ quero) flanqueando **1 destaque** (★ amo), secundários (↩ desfazer, ⓘ detalhes) como chips pequenos acima da barra
+- [x] "Já vi" (✓) saiu da barra de ações → chip na linha secundária (gesto swipe-down fica como melhoria futura)
+- [x] Labels acessíveis: chips trazem texto ("Detalhes", "Já vi", "Desfazer")
+- [x] Feedback visual de direção durante o drag (stamps "QUERO"/"PASSO"/"AMO" já existiam — mantidos)
+- [x] Haptic: `navigator.vibrate` no swipe e padrão duplo em match novo (tempo real)
+- [ ] Animação de celebração no match (confete/pulse) — Fase E
 - [ ] Barra de progresso da pilha ("x de y" ou indicador sutil)
-- [ ] Posicionar ações na zona de polegar (bottom, `padding-bottom: env(safe-area-inset-bottom)`)
+- [ ] Hints de gestos na primeira sessão (onboarding)
+- [x] Posicionar ações na zona de polegar (bottom, `padding-bottom: env(safe-area-inset-bottom)`)
 
 ### Fase D — Perfil elegante (`/me` e `/u/[handle]`)
 

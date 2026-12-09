@@ -410,7 +410,11 @@
 				}
 			}
 			void touchLastSeenMatches(roomId);
-			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
+			unsubMatches = subscribeMatches(roomId, (m) => {
+				// Vibra quando um match novo chega em tempo real (não na carga inicial).
+				if (loading === false && m.length > matches.length) navigator.vibrate?.([40, 60, 40]);
+				matches = m;
+			});
 			unsubMembers = subscribeMembers(roomId, onMembers);
 			unsubSuper = subscribeSuperLikes(roomId, (l) => (superLikes = l));
 			unsubRoom = subscribeRoom(roomId, onRoomUpdate);
@@ -436,7 +440,7 @@
 	{#if loading}
 		<div class="skeleton-card" aria-label="Carregando"></div>
 		<div class="skeleton-actions" aria-hidden="true">
-			<span></span><span></span><span></span><span></span>
+			<span></span><span></span><span></span>
 		</div>
 	{:else if notFound}
 		<h1>Sala não encontrada</h1>
@@ -802,14 +806,19 @@
 	}
 	.skeleton-actions {
 		display: flex;
-		gap: 1.5rem;
+		align-items: center;
+		gap: var(--space-5);
 	}
 	.skeleton-actions span {
-		width: 3.5rem;
-		height: 3.5rem;
-		border-radius: 50%;
-		background: #1c1c1c;
+		width: 4rem;
+		height: 4rem;
+		border-radius: var(--radius-full);
+		background: var(--surface-2);
 		animation: shimmer 1.4s infinite;
+	}
+	.skeleton-actions span:nth-child(2) {
+		width: 3rem;
+		height: 3rem;
 	}
 	@keyframes shimmer {
 		to {
