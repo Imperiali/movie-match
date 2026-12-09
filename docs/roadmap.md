@@ -87,6 +87,24 @@
 - [ ] Reações em comentários, paginação de comentários, badge de comentários novos — refinamentos
 - [ ] Nota pública agregada (`titles/{key}`, requer Function) + denúncia de review — _standby (Blaze)_
 
+## Fase 9 — Importação de histórico ([proposta 03](./propostas/03-assistidos-e-reviews.md), §7)
+
+- [x] Wizard `/import` (exige Google): fonte → arquivo → casamento → revisão → opções → progresso → resumo
+- [x] Parser Letterboxd (ZIP via fflate ou CSV soltos: watched, diary, ratings, reviews, watchlist) com merge por chave `nome|ano`
+- [x] Parser IMDb (CSV de ratings e watchlist; `Const` = IMDb ID)
+- [x] Casamento com TMDB: IMDb ID exato (`/find`), nome+ano aceita único candidato com ano ±1, resto vai para revisão manual (candidatos com poster); cache em localStorage
+- [x] Gravação em `users/{uid}/watched` (`source`, `importId`, data, rewatch, nota, review sempre privada) e watchlist em `library`; em lotes, teto de 3.000 títulos/dia
+- [x] "Registro do app vence": import não sobrescreve nota/comentário de entrada `source: 'app'`
+- [x] Notas importadas alimentam o traço (sinal fraco sem nota); `stats.watched` incrementado
+- [x] Doc de controle `users/{uid}/imports` (status/contagens, só Google) + checkpoint retomável em localStorage + "Desfazer importação"
+- [ ] Séries do Letterboxd (export é só filmes), Trakt — fontes futuras
+
+## Fase 10 — Grupos fixos (`crew`)
+
+- [ ] `kind: 'crew'`, 3–8 membros, convite apenas entre conexões mútuas
+- [ ] Semeadura por pares mútuos com critério 2+ curtidas; sincronização contínua
+- [ ] UI de crew no perfil e no painel de salas
+
 ## Decisões tomadas (ver produto.md)
 
 - Match = **2+ likes** de participantes distintos

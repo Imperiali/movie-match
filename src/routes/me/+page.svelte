@@ -302,6 +302,7 @@
 		{/if}
 
 		{#if isGoogle}
+			<a class="import-link" href={resolve('/import')}>⇪ Importar histórico (Letterboxd / IMDb)</a>
 			<details class="settings">
 				<summary>Privacidade</summary>
 				<label>
@@ -497,6 +498,20 @@
 	.muted {
 		color: #777;
 		font-size: 0.9rem;
+	}
+	.import-link {
+		display: block;
+		text-align: center;
+		padding: 0.6rem;
+		border: 1px dashed #444;
+		border-radius: 0.5rem;
+		color: #ccc;
+		text-decoration: none;
+		font-size: 0.85rem;
+	}
+	.import-link:hover {
+		border-color: #e50914;
+		color: #eee;
 	}
 	.section {
 		font-size: 0.95rem;

@@ -389,3 +389,68 @@ void test('match ratings and comments require watchedBy confirmation', async () 
 		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
 	}
 });
+
+void test('watched entries require source and valid rating; imports need google', async () => {
+	try {
+		const me = await client();
+		// Assistido sem source é negado; fonte inválida também.
+		await assert.rejects(
+			setDoc(doc(me.db, 'users', me.uid, 'watched', 'movie_1'), {
+				title: 'X',
+				visibility: 'private'
+			}),
+			{ code: 'permission-denied' }
+		);
+		await assert.rejects(
+			setDoc(doc(me.db, 'users', me.uid, 'watched', 'movie_1'), {
+				title: 'X',
+				source: 'netflix',
+				visibility: 'private'
+			}),
+			{ code: 'permission-denied' }
+		);
+		// Importado só nasce privado; com nota válida passa.
+		await setDoc(doc(me.db, 'users', me.uid, 'watched', 'movie_1'), {
+			tmdbId: 1,
+			mediaType: 'movie',
+			title: 'X',
+			source: 'letterboxd',
+			visibility: 'private',
+			rating: 4.5,
+			watchedAt: new Date()
+		});
+		await assert.rejects(
+			setDoc(doc(me.db, 'users', me.uid, 'watched', 'movie_2'), {
+				tmdbId: 2,
+				mediaType: 'movie',
+				title: 'Y',
+				source: 'letterboxd',
+				visibility: 'public',
+				watchedAt: new Date()
+			}),
+			{ code: 'permission-denied' }
+		);
+		await assert.rejects(
+			setDoc(doc(me.db, 'users', me.uid, 'watched', 'movie_3'), {
+				tmdbId: 3,
+				mediaType: 'movie',
+				title: 'Z',
+				source: 'app',
+				visibility: 'mutuals',
+				rating: 5.5,
+				watchedAt: new Date()
+			}),
+			{ code: 'permission-denied' }
+		);
+		// imports/{id} exige conta Google — anônimo é negado.
+		await assert.rejects(
+			setDoc(doc(me.db, 'users', me.uid, 'imports', 'imp1'), {
+				source: 'letterboxd',
+				status: 'running'
+			}),
+			{ code: 'permission-denied' }
+		);
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});

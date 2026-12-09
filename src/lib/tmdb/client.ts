@@ -93,6 +93,30 @@ export function recommendations(
 	});
 }
 
+/** Busca por nome (+ ano opcional) — casamento de títulos importados. */
+export function searchTitle(
+	mediaType: MediaType,
+	query: string,
+	year?: number
+): Promise<TmdbPage<TmdbTitle>> {
+	const params: Record<string, string | number> = {
+		language: DEFAULT_LANGUAGE,
+		query,
+		include_adult: 'false'
+	};
+	if (year) params[mediaType === 'movie' ? 'year' : 'first_air_date_year'] = year;
+	return request(`/search/${mediaType}`, params);
+}
+
+/** Resolve um IMDb id (tt123) para o título TMDB — casamento exato. */
+export async function findByImdbId(imdbId: string): Promise<TmdbTitle | null> {
+	const data = await request<{
+		movie_results?: TmdbTitle[];
+		tv_results?: TmdbTitle[];
+	}>(`/find/${imdbId}`, { external_source: 'imdb_id' });
+	return data.movie_results?.[0] ?? data.tv_results?.[0] ?? null;
+}
+
 export function details(mediaType: MediaType, id: number): Promise<TmdbDetails> {
 	return request(`/${mediaType}/${id}`, { language: DEFAULT_LANGUAGE });
 }
