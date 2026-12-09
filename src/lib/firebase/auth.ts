@@ -17,8 +17,23 @@ export const user = readable<User | null | undefined>(undefined, (set) => {
 
 export async function ensureSignedIn(): Promise<User> {
 	if (auth.currentUser) return auth.currentUser;
-	const credential = await signInAnonymously(auth);
-	return credential.user;
+	try {
+		const credential = await signInAnonymously(auth);
+		return credential.user;
+	} catch (error) {
+		if (
+			error instanceof Error &&
+			'code' in error &&
+			['auth/admin-restricted-operation', 'auth/operation-not-allowed'].includes(
+				error.code as string
+			)
+		) {
+			throw new Error(
+				'Login anônimo desativado — habilite "Anonymous" em Authentication > Sign-in method no console do Firebase'
+			);
+		}
+		throw error;
+	}
 }
 
 export function logout(): Promise<void> {

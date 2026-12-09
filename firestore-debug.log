@@ -2915,3 +2915,5 @@ evaluation error at L121:21 for 'delete' @ L121, false for 'delete' @ L121
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
 
+Dec 08, 2026 5:07:12 PM io.gapi.emulators.netty.HttpVersionRoutingHandler channelRead
+INFO: Detected HTTP/2 connection.
