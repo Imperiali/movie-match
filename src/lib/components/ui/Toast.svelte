@@ -1,0 +1,51 @@
+<script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade, fly } from 'svelte/transition';
+	import { toasts } from '#lib/toast';
+</script>
+
+<div class="toasts" role="status" aria-live="polite">
+	{#each $toasts as t (t.id)}
+		<div class={['toast', t.variant]} animate:flip={{ duration: 150 }} in:fly={{ y: 16, duration: 200 }} out:fade={{ duration: 150 }}>
+			{t.message}
+		</div>
+	{/each}
+</div>
+
+<style>
+	.toasts {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--space-3));
+		z-index: var(--z-toast);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-2);
+		width: min(92vw, 24rem);
+		pointer-events: none;
+	}
+	.toast {
+		width: 100%;
+		text-align: center;
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius-md);
+		background: var(--surface-3);
+		border: 1px solid var(--border-strong);
+		color: var(--text);
+		font-size: var(--text-sm);
+		box-shadow: var(--shadow-card);
+	}
+	.toast.success {
+		border-color: var(--success);
+	}
+	.toast.error {
+		border-color: var(--danger);
+	}
+	@media (min-width: 48rem) {
+		.toasts {
+			bottom: var(--space-5);
+		}
+	}
+</style>

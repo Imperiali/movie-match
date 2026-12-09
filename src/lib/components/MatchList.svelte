@@ -121,7 +121,11 @@
 <section class="matches">
 	<h2>Matches ({matches.length})</h2>
 	{#if matches.length === 0}
-		<p class="empty">Nenhum match ainda. Continuem dando swipe!</p>
+		<div class="empty">
+			<span aria-hidden="true">🍿</span>
+			<p>Nenhum match ainda</p>
+			<p class="hint">Continuem dando swipe — o primeiro match aparece aqui.</p>
+		</div>
 	{:else}
 		<ul>
 			{#each matches as match (match.movieId)}
@@ -262,15 +266,29 @@
 <style>
 	.matches {
 		width: 100%;
-		max-width: 28rem;
+		max-width: var(--content-max);
 	}
 	h2 {
 		font-size: 1rem;
-		margin-bottom: 0.75rem;
+		margin-bottom: var(--space-3);
 	}
 	.empty {
-		color: #777;
-		font-size: 0.9rem;
+		text-align: center;
+		padding: var(--space-5) var(--space-4);
+		border: 1px dashed var(--border);
+		border-radius: var(--radius-lg);
+		color: var(--text-muted);
+	}
+	.empty span {
+		font-size: 2rem;
+	}
+	.empty p {
+		margin: var(--space-2) 0 0;
+		font-size: var(--text-sm);
+	}
+	.empty .hint {
+		color: var(--text-faint);
+		font-size: var(--text-xs);
 	}
 	ul {
 		list-style: none;
@@ -278,15 +296,15 @@
 		margin: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: var(--space-2);
 	}
 	li {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--space-3);
 		padding: 0.6rem;
-		background: #1c1c1c;
-		border-radius: 0.75rem;
+		background: var(--surface-2);
+		border-radius: var(--radius-lg);
 	}
 	li.watched {
 		opacity: 0.55;
@@ -295,7 +313,7 @@
 		flex: 1;
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--space-3);
 		background: none;
 		border: none;
 		padding: 0;
@@ -306,7 +324,7 @@
 	}
 	.open > img {
 		width: 3rem;
-		border-radius: 0.35rem;
+		border-radius: var(--radius-sm);
 	}
 	.info {
 		flex: 1;
@@ -316,27 +334,27 @@
 	}
 	.voters {
 		font-size: 0.75rem;
-		color: #4ade80;
+		color: var(--success);
 	}
 	.providers {
 		display: flex;
-		gap: 0.3rem;
+		gap: var(--space-1);
 		margin-top: 0.25rem;
 	}
 	.providers img {
 		width: 1.4rem;
-		border-radius: 0.25rem;
+		border-radius: var(--radius-sm);
 	}
 	.badge {
 		font-size: 0.7rem;
-		color: #4ade80;
+		color: var(--success);
 	}
 	.watch-btn {
 		padding: 0.4rem 0.7rem;
-		border: 1px solid #4ade80;
-		border-radius: 0.5rem;
+		border: 1px solid var(--success);
+		border-radius: var(--radius-md);
 		background: transparent;
-		color: #4ade80;
+		color: var(--success);
 		font-size: 0.75rem;
 		cursor: pointer;
 		width: auto;
@@ -350,7 +368,7 @@
 	}
 	.confirmed {
 		font-size: 0.75rem;
-		color: #888;
+		color: var(--text-faint);
 		margin: 0.3rem 0 0;
 	}
 	.backdrop {
@@ -361,16 +379,34 @@
 	}
 	.modal {
 		position: fixed;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		width: min(92vw, 26rem);
-		max-height: 85vh;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: 100%;
+		max-width: var(--content-max);
+		margin: 0 auto;
+		max-height: 85dvh;
 		overflow-y: auto;
-		background: #1c1c1c;
-		border-radius: 1rem;
-		padding: 1.25rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-bottom: none;
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+		padding: var(--space-5) var(--space-4) calc(var(--space-5) + var(--safe-bottom));
+		box-shadow: var(--shadow-sheet);
 		z-index: 21;
+	}
+	@media (min-width: 48rem) {
+		.modal {
+			top: 50%;
+			bottom: auto;
+			left: 50%;
+			right: auto;
+			transform: translate(-50%, -50%);
+			width: min(92vw, 26rem);
+			border: 1px solid var(--border);
+			border-radius: var(--radius-lg);
+			padding: var(--space-5);
+		}
 	}
 	.close {
 		position: absolute;
@@ -382,17 +418,17 @@
 		border: none;
 		border-radius: 50%;
 		background: rgba(0, 0, 0, 0.5);
-		color: #eee;
+		color: var(--text);
 		cursor: pointer;
 	}
 	.modal-head {
 		display: flex;
-		gap: 1rem;
+		gap: var(--space-4);
 		margin-bottom: 1rem;
 	}
 	.modal-head > img {
 		width: 6rem;
-		border-radius: 0.5rem;
+		border-radius: var(--radius-md);
 		align-self: flex-start;
 	}
 	h3 {
@@ -400,37 +436,37 @@
 	}
 	.meta {
 		font-size: 0.8rem;
-		color: #aaa;
+		color: var(--text-muted);
 		margin: 0;
 	}
 	.genres {
 		font-size: 0.8rem;
-		color: #888;
+		color: var(--text-faint);
 		margin: 0.2rem 0;
 	}
 	.synopsis {
 		font-size: 0.85rem;
-		color: #ccc;
+		color: var(--text-muted);
 		line-height: 1.5;
 	}
 	.where {
 		font-size: 0.8rem;
-		color: #888;
+		color: var(--text-faint);
 		margin: 0.75rem 0 0.4rem;
 	}
 	.providers.big {
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		gap: var(--space-2);
 	}
 	.providers.big span {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
+		gap: var(--space-1);
 		font-size: 0.75rem;
-		color: #ccc;
-		background: #2a2a2a;
+		color: var(--text-muted);
+		background: var(--surface-3);
 		padding: 0.25rem 0.5rem;
-		border-radius: 0.4rem;
+		border-radius: var(--radius-sm);
 	}
 	.providers.big img {
 		width: 1.2rem;
@@ -438,17 +474,17 @@
 	.rate-box {
 		margin-top: 1rem;
 		padding: 0.7rem;
-		border: 1px solid #333;
-		border-radius: 0.6rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
 	}
 	.rate-label {
 		font-size: 0.75rem;
-		color: #888;
+		color: var(--text-faint);
 		margin: 0 0 0.3rem;
 	}
 	.revealed {
 		display: flex;
-		gap: 0.9rem;
+		gap: var(--space-4);
 		font-size: 0.8rem;
 		color: #facc15;
 		margin: 0.5rem 0 0;
@@ -458,11 +494,11 @@
 	}
 	.comment {
 		font-size: 0.8rem;
-		color: #ccc;
+		color: var(--text-muted);
 		margin: 0.4rem 0;
 	}
 	.comment strong {
-		color: #eee;
+		color: var(--text);
 		margin-right: 0.3rem;
 	}
 	.spoiler {
@@ -473,56 +509,56 @@
 		filter: none;
 	}
 	.edited {
-		color: #666;
+		color: var(--text-faint);
 		font-size: 0.7rem;
 	}
 	.del {
 		border: none;
 		background: none;
-		color: #666;
+		color: var(--text-faint);
 		font-size: 0.7rem;
 		cursor: pointer;
 	}
 	.comment-form {
 		display: flex;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		align-items: center;
 		margin-top: 0.6rem;
 	}
 	.comment-form input:not([type='checkbox']) {
 		flex: 1;
 		padding: 0.45rem;
-		border: 1px solid #444;
-		border-radius: 0.4rem;
-		background: #111;
-		color: #eee;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--bg);
+		color: var(--text);
 		font-size: 0.8rem;
 	}
 	.comment-form label {
 		font-size: 0.7rem;
-		color: #888;
+		color: var(--text-faint);
 		display: flex;
 		align-items: center;
-		gap: 0.2rem;
+		gap: var(--space-1);
 	}
 	.comment-form button {
 		padding: 0.45rem 0.7rem;
 		border: none;
-		border-radius: 0.4rem;
-		background: #e50914;
+		border-radius: var(--radius-sm);
+		background: var(--accent);
 		color: #fff;
 		cursor: pointer;
 	}
 	.blur-box {
 		margin-top: 1rem;
 		padding: 0.8rem;
-		border: 1px dashed #444;
-		border-radius: 0.6rem;
+		border: 1px dashed var(--border-strong);
+		border-radius: var(--radius-md);
 		text-align: center;
 	}
 	.blur-box p {
 		font-size: 0.8rem;
-		color: #888;
+		color: var(--text-faint);
 		margin: 0 0 0.6rem;
 	}
 </style>

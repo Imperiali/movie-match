@@ -77,12 +77,13 @@ Problema: 6 botões competindo na mesma linha.
 
 ### Fase E — Home, matches e polish geral
 
-- [ ] Home: hero com últimas salas em cards visuais (pôsteres dos membros/matches como thumb), tabs Ativas/Arquivadas com segmented control
-- [ ] MatchList: grid 2 colunas de pôsteres em mobile, card de match com destaque (badge "novo")
-- [ ] Animação de celebração no novo match (confete ou pulse)
-- [ ] Toasts de feedback (entrou na sala, erro, copiado) em vez de `<p class="error">` inline
+- [ ] Home: hero com últimas salas em cards visuais (pôsteres dos membros/matches como thumb)
+- [x] MatchList: modal vira bottom sheet no mobile (desktop mantém centrado), empty state com ícone, tokens aplicados
+- [x] Celebração no novo match: toast `🎉` + vibração dupla (swipe próprio e match remoto, sem duplicar)
+- [x] Sistema de toasts (`src/lib/toast.ts` + `ui/Toast.svelte`) — substitui o toast caseiro da sala; usado em match, convite copiado, convites enviados, assistido, erros
+- [x] `/matches`: skeleton de pôsteres no loading, scroll com snap, empty state com ícone
 - [ ] Pull-to-refresh nas listas (mobile)
-- [ ] Empty states consistentes em todo o app
+- [x] Empty states consistentes (Conexões, Matches, MatchList)
 - [ ] Transições entre rotas (view transitions ou fade sutil)
 
 ### Fase F — Performance e detalhes finais

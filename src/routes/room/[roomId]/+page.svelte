@@ -37,6 +37,7 @@
 	import MatchList from '#lib/components/MatchList.svelte';
 	import RoomSettings from '#lib/components/RoomSettings.svelte';
 	import TitleModal from '#lib/components/TitleModal.svelte';
+	import { toast } from '#lib/toast';
 
 	const roomId = page.params.roomId ?? '';
 
@@ -48,7 +49,7 @@
 	let loading = $state(true);
 	let loadingMore = $state(false);
 	let notFound = $state(false);
-	let toast = $state('');
+
 	let lastSwipe = $state<{ movieId: number; direction: SwipeDirection; title: TmdbTitle } | null>(
 		null
 	);
@@ -170,13 +171,12 @@
 				void syncCrewLike(entry.mediaType, entry).catch(() => {});
 			}
 			if (match) {
-				toast = `Match! ${match.title}`;
-				setTimeout(() => (toast = ''), 4000);
+				lastToastedMatch = match.movieId;
+				toast(`🎉 Match! ${match.title}`, 'success', 5000);
 			}
 		} catch (e) {
 			console.error('Falha ao registrar swipe', e);
-			toast = 'Não foi possível registrar o voto';
-			setTimeout(() => (toast = ''), 4000);
+			toast('Não foi possível registrar o voto', 'error');
 		}
 	}
 
@@ -194,12 +194,10 @@
 				originalLanguage: title.original_language
 			});
 			detailTitle = title; // modal já oferece as estrelas
-			toast = 'Marcado como assistido';
-			setTimeout(() => (toast = ''), 3000);
+			toast('Marcado como assistido', 'success');
 		} catch {
 			watchedIds.delete(title.id);
-			toast = 'Não foi possível marcar como assistido';
-			setTimeout(() => (toast = ''), 3000);
+			toast('Não foi possível marcar como assistido', 'error');
 		}
 	}
 
@@ -212,11 +210,13 @@
 		deck = [title, ...deck];
 	}
 
+	let lastToastedMatch = 0;
 	let copied = $state(false);
 	async function copyCode() {
 		if (!room) return;
 		const link = `${location.origin}/join/${room.code}`;
 		await navigator.clipboard.writeText(link);
+		toast('Link de convite copiado', 'success');
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
 	}
@@ -268,14 +268,15 @@
 			for (let i = 0; i < picked.length; i += 4) {
 				await inviteToCrew(roomId, picked.slice(i, i + 4));
 			}
-			toast = `${picked.length} convite${picked.length > 1 ? 's' : ''} enviado${picked.length > 1 ? 's' : ''}`;
-			setTimeout(() => (toast = ''), 3000);
+			toast(
+				`${picked.length} convite${picked.length > 1 ? 's' : ''} enviado${picked.length > 1 ? 's' : ''}`,
+				'success'
+			);
 			invitePicked = new Set();
 			showInvite = false;
 			void loadInviteable();
 		} catch {
-			toast = 'Não foi possível enviar os convites';
-			setTimeout(() => (toast = ''), 3000);
+			toast('Não foi possível enviar os convites', 'error');
 		}
 	}
 
@@ -343,8 +344,7 @@
 			// Recarrega a pilha com os novos filtros/reciclagem definidos pelo host
 			resetDeck();
 			if (!isCreator) {
-				toast = 'O host atualizou as configurações da sala';
-				setTimeout(() => (toast = ''), 4000);
+				toast('O host atualizou as configurações da sala');
 			}
 		}
 	}
@@ -411,8 +411,17 @@
 			}
 			void touchLastSeenMatches(roomId);
 			unsubMatches = subscribeMatches(roomId, (m) => {
-				// Vibra quando um match novo chega em tempo real (não na carga inicial).
-				if (loading === false && m.length > matches.length) navigator.vibrate?.([40, 60, 40]);
+				// Vibra e celebra quando um match novo chega em tempo real (não na carga inicial).
+				if (loading === false && m.length > matches.length) {
+					navigator.vibrate?.([40, 60, 40]);
+					const newest = [...m].sort(
+						(a, b) => (b.matchedAt?.toMillis?.() ?? 0) - (a.matchedAt?.toMillis?.() ?? 0)
+					)[0];
+					// O swipe que gerou o match já celebrou — evita toast duplicado.
+					if (newest && newest.movieId !== lastToastedMatch) {
+						toast(`🎉 Match: ${newest.title}!`, 'success', 5000);
+					}
+				}
 				matches = m;
 			});
 			unsubMembers = subscribeMembers(roomId, onMembers);
@@ -475,9 +484,6 @@
 			</p>
 		</header>
 
-		{#if toast}
-			<div class="toast">{toast}</div>
-		{/if}
 
 		{#if visibleSuperLikes.length}
 			<ul class="super-likes">
@@ -670,18 +676,7 @@
 		font-style: normal;
 		font-weight: 600;
 	}
-	.toast {
-		position: fixed;
-		top: 1rem;
-		left: 50%;
-		transform: translateX(-50%);
-		background: #4ade80;
-		color: #111;
-		font-weight: 700;
-		padding: 0.6rem 1.2rem;
-		border-radius: 2rem;
-		z-index: 10;
-	}
+
 	a {
 		color: #e50914;
 	}

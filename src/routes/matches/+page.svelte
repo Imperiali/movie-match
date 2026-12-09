@@ -16,6 +16,7 @@
 	import { confirmWatched } from '#lib/firebase/watched';
 	import { posterUrl } from '#lib/tmdb/client';
 	import TitleModal from '#lib/components/TitleModal.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import type { MediaType, RoomMatch, UserProfile } from '#lib/types';
 
 	interface RoomGroup {
@@ -127,10 +128,21 @@
 <main>
 	<h1>Matches pendentes</h1>
 	{#if loading}
-		<p class="muted">Carregando…</p>
+		<div class="sk-group" aria-label="Carregando">
+			<Skeleton width="10rem" height="1rem" />
+			<div class="row">
+				{#each [0, 1, 2, 3] as i (i)}
+					<Skeleton width="7.5rem" height="11.25rem" radius="var(--radius-md)" />
+				{/each}
+			</div>
+		</div>
 	{:else if !groups.length}
-		<p class="muted">Nenhum match esperando. Curta títulos nas suas salas e duplas!</p>
-		<a href={resolve('/')}>Voltar para o início</a>
+		<div class="empty-state">
+			<span aria-hidden="true">🍿</span>
+			<p>Nenhum match esperando</p>
+			<p class="muted">Curta títulos nas suas salas e duplas — os matches aparecem aqui.</p>
+			<a href={resolve('/')}>Voltar para o início</a>
+		</div>
 	{:else}
 		{#each groups as group (group.roomId)}
 			<section>
@@ -187,47 +199,52 @@
 	main {
 		max-width: 34rem;
 		margin: 0 auto;
-		padding: 1rem;
-		font-family: system-ui, sans-serif;
-		color: #eee;
+		padding: var(--space-4);
+		color: var(--text);
 	}
 	h1 {
-		font-size: 1.3rem;
+		font-size: var(--text-xl);
 	}
 	h2 {
-		font-size: 1rem;
-		margin: 1.5rem 0 0.75rem;
+		font-size: var(--text-base);
+		margin: var(--space-5) 0 var(--space-3);
 	}
 	h2 a {
-		color: #eee;
+		color: var(--text);
 		text-decoration: none;
 	}
 	.count {
-		font-size: 0.75rem;
-		background: #e50914;
-		border-radius: 1rem;
+		font-size: var(--text-xs);
+		background: var(--accent);
+		border-radius: var(--radius-full);
 		padding: 0.1rem 0.5rem;
 		vertical-align: middle;
 	}
 	.row {
 		display: flex;
-		gap: 0.75rem;
+		gap: var(--space-3);
 		overflow-x: auto;
-		padding-bottom: 0.5rem;
+		padding-bottom: var(--space-2);
+		scroll-snap-type: x proximity;
 	}
 	article {
 		flex: 0 0 7.5rem;
+		scroll-snap-align: start;
 	}
 	.poster {
 		display: block;
 		width: 7.5rem;
 		aspect-ratio: 2 / 3;
-		border: none;
-		border-radius: 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
 		overflow: hidden;
-		background: #1c1c1c;
+		background: var(--surface-2);
 		cursor: pointer;
 		padding: 0;
+		transition: transform 0.15s;
+	}
+	.poster:active {
+		transform: scale(0.97);
 	}
 	.poster img {
 		width: 100%;
@@ -239,44 +256,66 @@
 		align-items: center;
 		justify-content: center;
 		height: 100%;
-		font-size: 0.7rem;
-		color: #888;
-		padding: 0.5rem;
+		font-size: var(--text-xs);
+		color: var(--text-faint);
+		padding: var(--space-2);
 	}
 	.title {
-		font-size: 0.7rem;
-		color: #bbb;
-		margin: 0.4rem 0;
+		font-size: var(--text-xs);
+		color: var(--text-muted);
+		margin: var(--space-2) 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.actions {
 		display: flex;
-		gap: 0.3rem;
+		gap: var(--space-1);
 	}
 	.actions button {
 		flex: 1;
-		font-size: 0.65rem;
-		padding: 0.3rem 0.4rem;
-		border: 1px solid #444;
-		border-radius: 0.4rem;
-		background: #222;
-		color: #eee;
+		font-size: var(--text-xs);
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		color: var(--text);
 		cursor: pointer;
+		min-height: 32px;
 	}
 	.actions .dismiss {
 		flex: 0 0 auto;
-		color: #888;
+		color: var(--text-faint);
 	}
 	.actions .watched-btn {
-		border-color: #4ade80;
-		color: #4ade80;
+		border-color: var(--success);
+		color: var(--success);
 	}
 	a {
-		color: #e50914;
+		color: var(--accent);
 	}
 	.muted {
-		color: #777;
+		color: var(--text-faint);
+	}
+	.sk-group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.empty-state {
+		text-align: center;
+		padding: var(--space-6) var(--space-4);
+		border: 1px dashed var(--border);
+		border-radius: var(--radius-lg);
+	}
+	.empty-state span {
+		font-size: 2.5rem;
+	}
+	.empty-state p {
+		margin: var(--space-3) 0 var(--space-1);
+	}
+	.empty-state .muted {
+		font-size: var(--text-sm);
+		margin-bottom: var(--space-4);
 	}
 </style>

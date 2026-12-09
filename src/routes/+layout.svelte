@@ -6,6 +6,7 @@
 	import { logout, user } from '#lib/firebase/auth';
 	import { ensureProfile } from '#lib/firebase/profile';
 	import { backfillIfNeeded } from '#lib/firebase/backfill';
+	import Toast from '#lib/components/ui/Toast.svelte';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
 
@@ -58,6 +59,8 @@
 <div class="page">
 	{@render children()}
 </div>
+
+<Toast />
 
 <nav class="bottom" aria-label="Navegação principal">
 	{#each tabs as tab (tab.href)}
