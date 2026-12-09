@@ -81,6 +81,18 @@ export function watchProviders(mediaType: MediaType, id: number): Promise<TmdbWa
 	);
 }
 
+/** Recomendações do TMDB a partir de um título (sugestões da dupla). */
+export function recommendations(
+	mediaType: MediaType,
+	id: number,
+	page = 1
+): Promise<TmdbPage<TmdbTitle>> {
+	return request(`/${mediaType}/${id}/recommendations`, {
+		language: DEFAULT_LANGUAGE,
+		page
+	});
+}
+
 export function details(mediaType: MediaType, id: number): Promise<TmdbDetails> {
 	return request(`/${mediaType}/${id}`, { language: DEFAULT_LANGUAGE });
 }

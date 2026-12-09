@@ -1,14 +1,23 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { signInWithGoogle, user } from '#lib/firebase/auth';
 	import {
 		claimHandle,
 		ensureProfile,
+		findUidByHandle,
+		getProfiles,
 		isValidHandle,
 		normalizeHandle,
 		subscribeProfile,
 		updateProfile,
 		updateSettings
 	} from '#lib/firebase/profile';
+	import {
+		getMutuals,
+		getRoommates,
+		subscribeFollowers,
+		subscribeFollowing
+	} from '#lib/firebase/follows';
 	import TasteCard from '#lib/components/TasteCard.svelte';
 	import LibraryGrid from '#lib/components/LibraryGrid.svelte';
 	import type { UserProfile, Visibility } from '#lib/types';
@@ -20,6 +29,59 @@
 	let handleInput = $state('');
 	let feedback = $state('');
 	let busy = $state(false);
+
+	// Conexões
+	let following = $state<string[]>([]);
+	let followers = $state<string[]>([]);
+	let connectionProfiles = $state<Map<string, UserProfile>>(new Map());
+	let searchInput = $state('');
+	let searchResult = $state<'idle' | 'found' | 'empty'>('idle');
+	let suggestions = $state<{ uid: string; profile: UserProfile }[]>([]);
+
+	$effect(() => {
+		if (tab !== 'connections' || !$user) return;
+		const unsubFollowing = subscribeFollowing((uids) => {
+			following = uids;
+			void getProfiles(uids).then((p) => (connectionProfiles = p));
+		});
+		const unsubFollowers = subscribeFollowers((uids) => {
+			followers = uids;
+			void getProfiles(uids).then((p) => {
+				connectionProfiles = new Map([...connectionProfiles, ...p]);
+			});
+		});
+		// Sugestões: colegas de sala com handle que ainda não são mútuos.
+		void (async () => {
+			const [roommates, mutuals] = await Promise.all([getRoommates(), getMutuals()]);
+			const mutualSet = new Set([...mutuals, ...following]);
+			const candidates = roommates.filter((r) => !mutualSet.has(r));
+			const profiles = await getProfiles(candidates);
+			suggestions = [...profiles.entries()]
+				.filter(([, p]) => p.handle)
+				.map(([uid, profile]) => ({ uid, profile }))
+				.slice(0, 8);
+		})();
+		return () => {
+			unsubFollowing();
+			unsubFollowers();
+		};
+	});
+
+	async function searchHandle() {
+		const handle = searchInput.trim();
+		if (!handle) return;
+		searchResult = (await findUidByHandle(handle)) ? 'found' : 'empty';
+	}
+
+	const mutualSet = $derived(new Set(following.filter((u) => followers.includes(u))));
+
+	function personName(uid: string): string {
+		const p = connectionProfiles.get(uid);
+		return p?.displayName || p?.handle || uid.slice(0, 8);
+	}
+	function personHandle(uid: string): string {
+		return connectionProfiles.get(uid)?.handle ?? '';
+	}
 
 	$effect(() => {
 		const u = $user;
@@ -161,7 +223,81 @@
 		{:else if tab === 'watched'}
 			<p class="muted">Seu diário de assistidos chega na fase de reviews.</p>
 		{:else}
-			<p class="muted">Conexões chegam na próxima fase — reserve seu @ para ser encontrado.</p>
+			<div class="name-edit">
+				<input
+					bind:value={searchInput}
+					placeholder="Buscar por @handle"
+					onkeydown={(e) => e.key === 'Enter' && void searchHandle()}
+				/>
+				<button onclick={() => void searchHandle()}>Buscar</button>
+			</div>
+			{#if searchResult === 'found'}
+				<p>
+					Encontrado:
+					<a href={resolve('/u/[handle]', { handle: normalizeHandle(searchInput) })}>
+						@{normalizeHandle(searchInput)}
+					</a>
+				</p>
+			{:else if searchResult === 'empty'}
+				<p class="muted">Ninguém com @{normalizeHandle(searchInput)} por aqui ainda.</p>
+			{/if}
+
+			{#snippet personLink(uid: string, extra: string)}
+				<li>
+					{#if personHandle(uid)}
+						<a href={resolve('/u/[handle]', { handle: personHandle(uid) })}>
+							{personName(uid)}
+						</a>
+					{:else}
+						{personName(uid)}
+					{/if}
+					{#if extra}<span class="mutual">{extra}</span>{/if}
+				</li>
+			{/snippet}
+
+			{#if mutualSet.size}
+				<h2 class="section">Duplas</h2>
+				<ul class="people">
+					{#each [...mutualSet] as uid (uid)}
+						{@render personLink(uid, '')}
+					{/each}
+				</ul>
+			{/if}
+
+			{#if following.length}
+				<h2 class="section">Seguindo</h2>
+				<ul class="people">
+					{#each following as uid (uid)}
+						{@render personLink(uid, followers.includes(uid) ? 'mútuo' : '')}
+					{/each}
+				</ul>
+			{/if}
+
+			{#if followers.length}
+				<h2 class="section">Seguidores</h2>
+				<ul class="people">
+					{#each followers as uid (uid)}
+						{@render personLink(uid, !following.includes(uid) ? 'seguir de volta' : '')}
+					{/each}
+				</ul>
+			{/if}
+
+			{#if suggestions.length}
+				<h2 class="section">Pessoas das suas salas</h2>
+				<ul class="people">
+					{#each suggestions as s (s.uid)}
+						<li>
+							<a href={resolve('/u/[handle]', { handle: s.profile.handle ?? '' })}>
+								{s.profile.displayName || s.profile.handle}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if !following.length && !followers.length && !suggestions.length}
+				<p class="muted">Sem conexões ainda — compartilhe seu @ ou busque alguém pelo handle.</p>
+			{/if}
 		{/if}
 
 		{#if isGoogle}
@@ -360,6 +496,27 @@
 	.muted {
 		color: #777;
 		font-size: 0.9rem;
+	}
+	.section {
+		font-size: 0.95rem;
+		margin: 0.5rem 0 0;
+	}
+	.people {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		font-size: 0.9rem;
+	}
+	.people a {
+		color: #eee;
+	}
+	.mutual {
+		margin-left: 0.5rem;
+		font-size: 0.75rem;
+		color: #4ade80;
 	}
 	.feedback {
 		color: #4ade80;

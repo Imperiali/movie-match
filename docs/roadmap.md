@@ -64,16 +64,16 @@
 - [x] Ordenação do deck por afinidade, opcional por sala (`deckOrder`: personalizado / modo descoberta) + filtros sugeridos na criação
 - [x] Painel de salas: nome, status, badge de matches novos, fixar/arquivar/sair, renomear/encerrar/remover membro
 
-## Fase 7 — Conexões, duplas e grupos fixos ([proposta 02](./propostas/02-conexoes-e-duplas.md))
+## Fase 7 — Conexões e duplas ([proposta 02](./propostas/02-conexoes-e-duplas.md))
 
-- [ ] Follow unilateral (modelo Instagram)/unfollow/bloqueio (`following`/`followers`/`blocked`) + perfil público `/u/[handle]`
-- [ ] "Pessoas das suas salas" como sugestão de conexão
-- [ ] Sala da dupla automática no follow mútuo (`kind: 'duo'`, id determinístico)
-- [ ] Semeadura de matches pela interseção das bibliotecas (opção B: `get` pontual)
-- [ ] Sincronização contínua de likes de outras salas para a dupla
-- [ ] Grupos fixos (`kind: 'crew'`, 3–8 membros): convite entre conexões mútuas, semeadura por pares mútuos com critério 2+ curtidas, sincronização contínua
-- [ ] Tela global de matches pendentes
-- [ ] Sugestões "Para assistir juntos" (duplas e grupos) + score de compatibilidade
+- [x] Follow unilateral (modelo Instagram)/unfollow/bloqueio (`following`/`followers`/`blocked`) + perfil público `/u/[handle]`
+- [x] "Pessoas das suas salas" como sugestão de conexão
+- [x] Sala da dupla automática no follow mútuo (`kind: 'duo'`, id determinístico; filmes na hora, séries ao abrir a aba)
+- [x] Semeadura de matches pela interseção das bibliotecas (opção B: `get` pontual, teto 500, lotes de 20)
+- [x] Sincronização contínua de likes de outras salas para a dupla + deck priorizando curtidas da dupla
+- [ ] Grupos fixos (`kind: 'crew'`, 3–8 membros): convite entre conexões mútuas, semeadura por pares mútuos com critério 2+ curtidas, sincronização contínua — **fase 10**
+- [x] Tela global de matches pendentes (`/matches`, agrupada por sala/pessoa, com "Vamos ver esse" e dispensar)
+- [x] Sugestões "Para assistir juntos" (duplas; recomendações dos matches + gêneros em comum) + score de compatibilidade (cosseno de gêneros + interseção, mín. 20 swipes)
 - [ ] _Standby (plano Blaze)_: interseção privada via Function (opção A), push de novo match/seguidor
 
 ## Fase 8 — Assistidos e reviews ([proposta 03](./propostas/03-assistidos-e-reviews.md))

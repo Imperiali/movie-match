@@ -85,6 +85,15 @@ export async function addToLibrary(input: LibraryTitleInput): Promise<void> {
 	);
 
 	await batch.commit();
+
+	// Se a dupla do usuário já curtiu esse título, nasce um match lá (opção B).
+	const { syncDuoLike } = await import('./duos');
+	void syncDuoLike(input.mediaType, {
+		tmdbId: input.tmdbId,
+		title: input.title,
+		posterPath: input.posterPath,
+		mediaType: input.mediaType
+	}).catch(() => {});
 }
 
 /** Remove da biblioteca sem desfazer likes de sala (regra de produto). */

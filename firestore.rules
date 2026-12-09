@@ -61,7 +61,14 @@ service cloud.firestore {
 			allow write: if request.auth.uid == uid;
 
 			match /rooms/{roomId} {
-				allow read, write: if request.auth.uid == uid;
+				// O próprio histórico; ou um participante de sala duo registrando a
+				// sala no histórico do outro (a dupla é criada por um único cliente).
+				allow read, write: if request.auth.uid == uid
+					|| (signedIn()
+						&& exists(/databases/$(database)/documents/rooms/$(roomId))
+						&& get(/databases/$(database)/documents/rooms/$(roomId)).data.get('kind', 'group') == 'duo'
+						&& request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants
+						&& uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participants);
 			}
 
 			match /library/{key} {
@@ -88,8 +95,10 @@ service cloud.firestore {
 
 			match /followers/{follower} {
 				allow read: if signedIn();
+				// getAfter enxerga o write de following do mesmo batch — o espelho
+				// só é válido junto da aresta seguinte.
 				allow create: if request.auth.uid == follower
-					&& exists(/databases/$(database)/documents/users/$(follower)/following/$(uid));
+					&& exists(getAfter(/databases/$(database)/documents/users/$(follower)/following/$(uid)));
 				allow delete: if request.auth.uid == follower || request.auth.uid == uid;
 			}
 

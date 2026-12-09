@@ -236,3 +236,77 @@ void test('handles require a google account to claim but can be released by the 
 		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
 	}
 });
+
+void test('duo room creation requires deterministic id, sorted participants and mutual follow', async () => {
+	try {
+		const a = await client();
+		const b = await client();
+		const stranger = await client();
+		const [menor, maior] = [a.uid, b.uid].sort();
+		const roomId = `duo_${menor}_${maior}_movie`;
+		const roomData = {
+			code: '',
+			createdBy: a.uid,
+			status: 'open',
+			mode: 'continuous',
+			mediaType: 'movie',
+			matchRule: 'two',
+			recycleAfterDays: 30,
+			filters: { genres: [] },
+			kind: 'duo',
+			participants: [menor, maior]
+		};
+		// Sem follow mútuo, ninguém cria a sala da dupla.
+		await assert.rejects(setDoc(doc(a.db, 'rooms', roomId), roomData), {
+			code: 'permission-denied'
+		});
+		// Follow só de um lado não basta.
+		await seedDoc(`users/${a.uid}/following/${b.uid}`, {
+			createdAt: { timestampValue: new Date(0).toISOString() }
+		});
+		await assert.rejects(setDoc(doc(a.db, 'rooms', roomId), roomData), {
+			code: 'permission-denied'
+		});
+		// Mútuo → o participante cria.
+		await seedDoc(`users/${b.uid}/following/${a.uid}`, {
+			createdAt: { timestampValue: new Date(0).toISOString() }
+		});
+		await setDoc(doc(a.db, 'rooms', roomId), roomData);
+		// Quem não é participante não cria outra sala duo para o par.
+		const altRoomId = `duo_${menor}_${maior}_tv`;
+		await assert.rejects(
+			setDoc(doc(stranger.db, 'rooms', altRoomId), {
+				...roomData,
+				createdBy: stranger.uid,
+				mediaType: 'tv'
+			}),
+			{ code: 'permission-denied' }
+		);
+		// Id fora do formato determinístico é negado.
+		await assert.rejects(setDoc(doc(a.db, 'rooms', 'duo_wrong_id_movie'), roomData), {
+			code: 'permission-denied'
+		});
+		// Membro do outro participante pode ser criado pelo parceiro (regra duo).
+		await setDoc(doc(a.db, 'rooms', roomId, 'members', a.uid), { isActive: true });
+		await setDoc(doc(a.db, 'rooms', roomId, 'members', b.uid), {
+			nickname: 'Parceiro',
+			isActive: true
+		});
+		// O histórico do outro participante só aceita escrita vinda de um participante da dupla.
+		await setDoc(
+			doc(a.db, 'users', b.uid, 'rooms', roomId),
+			{ code: '', mediaType: 'movie', kind: 'duo' },
+			{ merge: true }
+		);
+		await assert.rejects(
+			setDoc(
+				doc(stranger.db, 'users', b.uid, 'rooms', 'qualquer'),
+				{ code: '', mediaType: 'movie' },
+				{ merge: true }
+			),
+			{ code: 'permission-denied' }
+		);
+	} finally {
+		await Promise.all(apps.splice(0).map((app) => deleteApp(app)));
+	}
+});

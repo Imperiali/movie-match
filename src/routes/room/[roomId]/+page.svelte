@@ -22,9 +22,11 @@
 		undoSwipe
 	} from '#lib/firebase/votes';
 	import { auth, db } from '#lib/firebase/app';
-	import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+	import { syncDuoLike } from '#lib/firebase/duos';
+	import { duoSuggestions, getTaste, votedInRoom, type DuoSuggestion } from '#lib/duo-suggest';
+	import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 	import { goto } from '$app/navigation';
-	import { discover, titleYear } from '#lib/tmdb/client';
+	import { discover, posterUrl, titleYear } from '#lib/tmdb/client';
 	import { meanAffinity } from '#lib/taste';
 	import type { TmdbTitle } from '#lib/tmdb/types';
 	import type { Member, Room, RoomMatch, Swipe, SwipeDirection, TasteProfile } from '#lib/types';
@@ -56,6 +58,9 @@
 	// Traços dos membros (ordenam o deck) e assistidos do usuário (saem do deck).
 	const memberTastes = new SvelteMap<string, TasteProfile | null>();
 	const watchedIds = new SvelteMap<number, boolean>();
+	// Sala duo: títulos na biblioteca de qualquer um sobem no deck sem
+	// revelar quem curtiu (minha biblioteca + tally da sala = sinais públicos).
+	const duoBoostIds = new SvelteMap<number, boolean>();
 
 	function isEligible(id: number): boolean {
 		if (!room?.includeWatched && watchedIds.has(id)) return false;
@@ -77,12 +82,14 @@
 					genreIds: b.genre_ids,
 					year: titleYear(b),
 					originalLanguage: b.original_language
-				}) -
-				meanAffinity(tastes, {
+				}) +
+				(duoBoostIds.has(b.id) ? 10 : 0) -
+				(meanAffinity(tastes, {
 					genreIds: a.genre_ids,
 					year: titleYear(a),
 					originalLanguage: a.original_language
-				})
+				}) +
+					(duoBoostIds.has(a.id) ? 10 : 0))
 		);
 	}
 
@@ -148,6 +155,15 @@
 				},
 				previousDirection
 			);
+			if (direction !== 'left') {
+				// Sincronização contínua: se a dupla já curtiu, vira match na sala dela.
+				void syncDuoLike(room?.mediaType ?? 'movie', {
+					tmdbId: title.id,
+					title: title.title ?? title.name ?? '',
+					posterPath: title.poster_path ?? '',
+					mediaType: room?.mediaType ?? 'movie'
+				}).catch(() => {});
+			}
 			if (match) {
 				toast = `Match! ${match.title}`;
 				setTimeout(() => (toast = ''), 4000);
@@ -184,6 +200,29 @@
 	}
 
 	const finished = $derived(room !== null && (room.status === 'finished' || isExpired(room)));
+	const isDuo = $derived(room?.kind === 'duo');
+
+	// Sugestões "Para assistir juntos" (só em sala duo)
+	let suggestions = $state<DuoSuggestion[]>([]);
+	let suggestionsLoaded = $state(false);
+	async function loadSuggestions() {
+		if (!isDuo || suggestionsLoaded || !room) return;
+		suggestionsLoaded = true;
+		const other = members.find((m) => m.uid !== auth.currentUser?.uid)?.uid;
+		const myUid = auth.currentUser?.uid;
+		if (!other || !myUid) return;
+		const [tasteA, tasteB, excluded] = await Promise.all([
+			getTaste(myUid, room.mediaType),
+			getTaste(other, room.mediaType),
+			votedInRoom(roomId)
+		]);
+		suggestions = await duoSuggestions(roomId, room.mediaType, tasteA, tasteB, excluded);
+	}
+
+	async function likeSuggestion(suggestion: DuoSuggestion) {
+		suggestions = suggestions.filter((s) => s.title.id !== suggestion.title.id);
+		await handleSwipe(suggestion.title, 'right');
+	}
 	const visibleSuperLikes = $derived(
 		superLikes.filter((s) => !matches.some((m) => m.movieId === s.movieId))
 	);
@@ -191,6 +230,7 @@
 
 	function onMembers(list: (Member & { uid: string })[]) {
 		members = list;
+		void loadSuggestions();
 		// Carrega o traço de cada membro ativo uma vez (ordenação do deck).
 		for (const m of list) {
 			if (m.isActive && !memberTastes.has(m.uid)) {
@@ -286,6 +326,26 @@
 					});
 				}
 			}
+			// Sala duo: carrega os ids que recebem boost no deck.
+			if (room.kind === 'duo') {
+				const myUid = auth.currentUser?.uid;
+				if (myUid) {
+					void getDocs(
+						query(
+							collection(db, 'users', myUid, 'library'),
+							where('mediaType', '==', room.mediaType)
+						)
+					).then((snap) => {
+						for (const d of snap.docs) {
+							const tmdbId = d.data().tmdbId as number;
+							if (tmdbId !== undefined) duoBoostIds.set(tmdbId, true);
+						}
+					});
+					void getDocs(collection(db, 'rooms', roomId, 'tally')).then((snap) => {
+						for (const d of snap.docs) duoBoostIds.set(Number(d.id), true);
+					});
+				}
+			}
 			void touchLastSeenMatches(roomId);
 			unsubMatches = subscribeMatches(roomId, (m) => (matches = m));
 			unsubMembers = subscribeMembers(roomId, onMembers);
@@ -378,12 +438,35 @@
 			onInfo={(t: TmdbTitle) => (detailTitle = t)}
 		/>
 
+		{#if isDuo && matches.length}
+			<p class="duo-count">Vocês já têm {matches.length} matches!</p>
+		{/if}
+
 		<MatchList
 			{matches}
 			{members}
 			mediaType={room.mediaType}
 			onMarkWatched={(id: number) => void markWatched(roomId, id)}
 		/>
+
+		{#if isDuo && suggestions.length}
+			<section class="suggest">
+				<h2>Para assistir juntos</h2>
+				<div class="suggest-row">
+					{#each suggestions as s (s.title.id)}
+						<article>
+							<button class="poster" onclick={() => (detailTitle = s.title)}>
+								{#if s.title.poster_path}
+									<img src={posterUrl(s.title.poster_path, 'w185')} alt="" />
+								{/if}
+							</button>
+							<p class="reason">{s.reason}</p>
+							<button class="heart" onclick={() => void likeSuggestion(s)}>♥</button>
+						</article>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<footer>
 			<button class="ghost" onclick={handleLeave}>Sair da sala</button>
@@ -500,6 +583,68 @@
 		display: flex;
 		gap: 1rem;
 		justify-content: center;
+	}
+	.duo-count {
+		margin: 0;
+		color: #f9a8d4;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+	.suggest {
+		width: 100%;
+	}
+	.suggest h2 {
+		font-size: 0.95rem;
+		margin: 0 0 0.5rem;
+	}
+	.suggest-row {
+		display: flex;
+		gap: 0.6rem;
+		overflow-x: auto;
+		padding-bottom: 0.5rem;
+	}
+	.suggest-row article {
+		position: relative;
+		flex: 0 0 6.5rem;
+	}
+	.suggest-row .poster {
+		display: block;
+		width: 6.5rem;
+		aspect-ratio: 2 / 3;
+		border: none;
+		border-radius: 0.5rem;
+		overflow: hidden;
+		background: #1c1c1c;
+		cursor: pointer;
+		padding: 0;
+	}
+	.suggest-row .poster img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.reason {
+		font-size: 0.65rem;
+		color: #888;
+		margin: 0.3rem 0;
+		display: -webkit-box;
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.heart {
+		position: absolute;
+		top: 0.3rem;
+		right: 0.3rem;
+		width: 1.8rem;
+		height: 1.8rem;
+		border: none;
+		border-radius: 50%;
+		background: rgba(0, 0, 0, 0.7);
+		color: #f9a8d4;
+		font-size: 0.9rem;
+		cursor: pointer;
 	}
 	.ghost {
 		padding: 0.5rem 1rem;

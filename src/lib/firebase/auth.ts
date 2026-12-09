@@ -29,7 +29,8 @@ export async function ensureSignedIn(): Promise<User> {
 			)
 		) {
 			throw new Error(
-				'Login anônimo desativado — habilite "Anonymous" em Authentication > Sign-in method no console do Firebase'
+				'Login anônimo desativado — habilite "Anonymous" em Authentication > Sign-in method no console do Firebase',
+				{ cause: error }
 			);
 		}
 		throw error;

@@ -36,6 +36,7 @@
 	<a class="brand" href={resolve('/')}>Movie Match</a>
 	<div class="links">
 		<a href={resolve('/')} class:active={pathname === '/'}>Início</a>
+		<a href={resolve('/matches')} class:active={pathname === '/matches'}>Matches</a>
 		<a href={resolve('/me')} class:active={pathname === '/me'}>Perfil</a>
 		{#if $user && !$user.isAnonymous}
 			<button class="logout" onclick={() => void handleLogout()}>Sair</button>
