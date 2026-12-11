@@ -34,7 +34,11 @@
 </div>
 
 {#if genreList.length}
-	<p class="filter-label">Gêneros</p>
+	<p class="filter-label">
+		Gêneros <span class="filter-hint">
+			· qualquer um dos marcados; quem tiver mais aparece antes
+		</span>
+	</p>
 	<div class="chips">
 		{#each genreList as g (g.id)}
 			<button
@@ -88,6 +92,10 @@
 		font-size: 0.85rem;
 		color: #aaa;
 		margin: 0.75rem 0 0.4rem;
+	}
+	.filter-hint {
+		color: #777;
+		font-size: 0.75rem;
 	}
 	.chips {
 		display: flex;

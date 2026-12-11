@@ -1,0 +1,9 @@
+{
+  "lastQuery": "Vamos melhorar os filtros das salas. Hoje, parece que o filtro é E exclusivo, portanto se todos os generos forem escolhidos, nenhum filme vai aparecer, pois não existem filmes q tenham todos os generos. Vamos alterar esse filtro para q seja mais inclusivo e inteligente.",
+  "perAgentQuery": {},
+  "graftReads": 0,
+  "sourceReads": 0,
+  "savedTokens": 0,
+  "injectedPointers": [],
+  "nudges": 0
+}

@@ -57,12 +57,13 @@ export function discover(
 		page: filters.page ?? 1,
 		'vote_count.gte': 50 // evita títulos obscuros sem pôster/sinopse
 	};
-	if (filters.genres?.length) params.with_genres = filters.genres.join(',');
+	// "|" = OU na TMDB: basta o título ter um dos gêneros escolhidos ("," exigiria todos).
+	if (filters.genres?.length) params.with_genres = filters.genres.join('|');
 	if (filters.minRating) params['vote_average.gte'] = filters.minRating;
 	if (filters.providers?.length) params.with_watch_providers = filters.providers.join('|');
 	if (filters.minYear) {
-		params[mediaType === 'movie' ? 'primary_release_year' : 'first_air_date_year'] =
-			filters.minYear;
+		params[mediaType === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte'] =
+			`${filters.minYear}-01-01`;
 	}
 	return request(`/discover/${mediaType}`, params);
 }
@@ -71,14 +72,17 @@ export function trending(mediaType: MediaType, page = 1): Promise<TmdbPage<TmdbT
 	return request(`/trending/${mediaType}/day`, { language: DEFAULT_LANGUAGE, page });
 }
 
-export function genres(mediaType: MediaType): Promise<{ genres: TmdbGenre[] }> {
-	return request(`/genre/${mediaType}/list`, { language: DEFAULT_LANGUAGE });
-}
-
 // Cache em memória: abrir o modal de um título já buscado é instantâneo e
 // permite pré-aquecer os detalhes do card no topo do deck.
 const providersCache = new Map<string, Promise<TmdbWatchProvider[]>>();
 const detailsCache = new Map<string, Promise<TmdbDetails>>();
+const genresCache = new Map<string, Promise<{ genres: TmdbGenre[] }>>();
+
+export function genres(mediaType: MediaType): Promise<{ genres: TmdbGenre[] }> {
+	return cached(genresCache, mediaType, () =>
+		request(`/genre/${mediaType}/list`, { language: DEFAULT_LANGUAGE })
+	);
+}
 
 function cached<T>(cache: Map<string, Promise<T>>, key: string, fetcher: () => Promise<T>) {
 	let cachedPromise = cache.get(key);

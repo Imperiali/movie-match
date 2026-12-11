@@ -30,7 +30,7 @@
 	import { duoSuggestions, getTaste, votedInRoom, type DuoSuggestion } from '#lib/duo-suggest';
 	import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 	import { goto } from '$app/navigation';
-	import { details, discover, posterUrl, titleYear } from '#lib/tmdb/client';
+	import { details, discover, genres, posterUrl, titleYear } from '#lib/tmdb/client';
 	import { meanAffinity } from '#lib/taste';
 	import type { TmdbTitle } from '#lib/tmdb/types';
 	import type { Member, Room, RoomMatch, Swipe, SwipeDirection, TasteProfile } from '#lib/types';
@@ -80,24 +80,39 @@
 		return false;
 	}
 
-	function sortByAffinity(titles: TmdbTitle[]): TmdbTitle[] {
-		if (room?.deckOrder === 'discovery' || !memberTastes.size) return titles;
+	/** Gêneros que vão para a busca: marcar todos equivale a não filtrar. */
+	async function effectiveGenres(r: Room): Promise<number[]> {
+		const selected = r.filters.genres ?? [];
+		if (!selected.length) return [];
+		const all = await genres(r.mediaType)
+			.then((g) => g.genres)
+			.catch(() => []);
+		return all.length && all.every((g) => selected.includes(g.id)) ? [] : selected;
+	}
+
+	// A busca é OU entre gêneros; aqui quem cobre mais gêneros escolhidos sobe.
+	function genreMatchBonus(title: TmdbTitle, selected: Set<number>): number {
+		if (!selected.size) return 0;
+		const hits = (title.genre_ids ?? []).filter((g) => selected.has(g)).length;
+		return 0.5 * Math.min(1, hits / Math.min(selected.size, 3));
+	}
+
+	function sortForDeck(titles: TmdbTitle[], selectedGenres: number[]): TmdbTitle[] {
+		if (room?.deckOrder === 'discovery') return titles;
 		const tastes = [...memberTastes.values()];
-		return [...titles].sort(
-			(a, b) =>
-				meanAffinity(tastes, {
-					genreIds: b.genre_ids,
-					year: titleYear(b),
-					originalLanguage: b.original_language
-				}) +
-				(duoBoostIds.has(b.id) ? 10 : 0) -
-				(meanAffinity(tastes, {
-					genreIds: a.genre_ids,
-					year: titleYear(a),
-					originalLanguage: a.original_language
-				}) +
-					(duoBoostIds.has(a.id) ? 10 : 0))
-		);
+		const selected = new Set(selectedGenres);
+		const score = (t: TmdbTitle) =>
+			meanAffinity(tastes, {
+				genreIds: t.genre_ids,
+				year: titleYear(t),
+				originalLanguage: t.original_language
+			}) +
+			genreMatchBonus(t, selected) +
+			(duoBoostIds.has(t.id) ? 10 : 0);
+		return titles
+			.map((t) => ({ t, s: score(t) }))
+			.sort((a, b) => b.s - a.s)
+			.map(({ t }) => t);
 	}
 
 	async function loadMore() {
@@ -106,9 +121,10 @@
 		const generation = deckGeneration;
 		try {
 			const found: TmdbTitle[] = [];
+			const searchGenres = await effectiveGenres(room);
 			// Busca até encher a pilha ou esgotar páginas razoáveis
 			const base = {
-				genres: room.filters.genres,
+				genres: searchGenres,
 				minYear: room.filters.minYear,
 				minRating: room.filters.minRating,
 				providers: room.filters.providers
@@ -136,7 +152,7 @@
 				}
 			}
 			if (generation !== deckGeneration) return;
-			deck = [...deck, ...sortByAffinity(found)];
+			deck = [...deck, ...sortForDeck(found, searchGenres)];
 		} finally {
 			if (generation === deckGeneration) loadingMore = false;
 		}
