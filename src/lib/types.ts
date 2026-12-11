@@ -33,7 +33,6 @@ export interface Room {
 	invited?: string[]; // só em crew — convites pendentes
 	crewId?: string; // só em crew — agrupa as salas de filmes e séries
 	deckOrder?: DeckOrder; // ausente = 'personalized'
-	includeWatched?: boolean; // deck inclui títulos já assistidos
 }
 
 export interface Member {

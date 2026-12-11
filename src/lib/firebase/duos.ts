@@ -61,10 +61,7 @@ export async function ensureDuoRoom(
 		filters: { genres: [] },
 		kind: 'duo',
 		participants: [menor, maior]
-	} satisfies Omit<
-		Room,
-		'createdAt' | 'lastActivityAt' | 'name' | 'invited' | 'deckOrder' | 'includeWatched'
-	> & {
+	} satisfies Omit<Room, 'createdAt' | 'lastActivityAt' | 'name' | 'invited' | 'deckOrder'> & {
 		createdAt: unknown;
 		lastActivityAt: unknown;
 	});

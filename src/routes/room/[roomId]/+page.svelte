@@ -70,7 +70,7 @@
 	const duoBoostIds = new SvelteMap<number, boolean>();
 
 	function isEligible(id: number): boolean {
-		if (!room?.includeWatched && watchedIds.has(id)) return false;
+		if (watchedIds.has(id)) return false;
 		const swipe = swiped.get(id);
 		if (!swipe) return true;
 		if (room?.mode === 'continuous' && swipe.direction === 'left') {
@@ -196,6 +196,14 @@
 			console.error('Falha ao registrar swipe', e);
 			toast('Não foi possível registrar o voto', 'error');
 		}
+	}
+
+	/** Assistido pelo modal de detalhes: some do deck como qualquer já visto. */
+	function removeWatchedFromDeck(id: number) {
+		watchedIds.set(id, true);
+		if (!deck.some((t) => t.id === id)) return;
+		deck = deck.filter((t) => t.id !== id);
+		if (deck.length < 5) void loadMore();
 	}
 
 	/** "Já vi" no deck: sai da pilha sem like/dislike. Otimista — a avaliação
@@ -472,18 +480,16 @@
 					createdAtMillis: s.createdAtMillis
 				});
 			}
-			// Assistidos do usuário saem do deck (a menos que a sala inclua).
-			if (!room.includeWatched) {
-				const myUid = auth.currentUser?.uid;
-				if (myUid) {
-					void getDocs(collection(db, 'users', myUid, 'watched')).then((snap) => {
-						for (const d of snap.docs) {
-							const tmdbId = d.data().tmdbId as number | undefined;
-							if (tmdbId !== undefined && d.data().mediaType === room?.mediaType) {
-								watchedIds.set(tmdbId, true);
-							}
-						}
-					});
+			// Assistidos do usuário já contam como like e saem do deck. Aguarda a
+			// carga antes da primeira página para nenhum deles escapar para a pilha.
+			const myUid = auth.currentUser?.uid;
+			if (myUid) {
+				const snap = await getDocs(
+					query(collection(db, 'users', myUid, 'watched'), where('mediaType', '==', room.mediaType))
+				).catch(() => null);
+				for (const d of snap?.docs ?? []) {
+					const tmdbId = d.data().tmdbId as number | undefined;
+					if (tmdbId !== undefined) watchedIds.set(tmdbId, true);
 				}
 			}
 			// Sala duo/crew: boost no deck (minha biblioteca + tally) e
@@ -728,6 +734,7 @@
 			genreIds={detailTitle.genre_ids ?? []}
 			year={titleYear(detailTitle)}
 			onclose={() => (detailTitle = null)}
+			onwatched={() => detailTitle && removeWatchedFromDeck(detailTitle.id)}
 		/>
 	{/if}
 </main>

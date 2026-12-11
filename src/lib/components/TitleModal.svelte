@@ -19,7 +19,8 @@
 		providers = null,
 		genreIds = [],
 		year = undefined,
-		onclose
+		onclose,
+		onwatched
 	}: {
 		mediaType: MediaType;
 		movieId: number;
@@ -32,6 +33,8 @@
 		genreIds?: number[];
 		year?: number;
 		onclose: () => void;
+		// Marcado como assistido (ou avaliado) aqui dentro — ex.: tirar do deck.
+		onwatched?: () => void;
 	} = $props();
 
 	let detail = $state<TmdbDetails | null>(null);
@@ -144,6 +147,7 @@
 		if (watchedBusy) return;
 		watchedBusy = true;
 		watched = watchedStub();
+		onwatched?.();
 		void markWatchedTitle({
 			tmdbId: movieId,
 			mediaType,
@@ -170,6 +174,7 @@
 		if (!rating) return; // limpar nota: mantém assistido — edição completa no diário
 		const previous = watched;
 		watched = { ...(watched ?? watchedStub()), rating };
+		onwatched?.();
 		void review({
 			tmdbId: movieId,
 			mediaType,

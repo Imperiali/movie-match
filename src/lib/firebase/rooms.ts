@@ -137,7 +137,6 @@ export async function updateRoomSettings(
 		filters: Room['filters'];
 		recycleAfterDays: number;
 		deckOrder?: Room['deckOrder'];
-		includeWatched?: boolean;
 		name?: string;
 	}
 ): Promise<void> {
@@ -145,7 +144,6 @@ export async function updateRoomSettings(
 		filters: settings.filters,
 		recycleAfterDays: settings.recycleAfterDays,
 		...(settings.deckOrder !== undefined ? { deckOrder: settings.deckOrder } : {}),
-		...(settings.includeWatched !== undefined ? { includeWatched: settings.includeWatched } : {}),
 		...(settings.name !== undefined ? { name: settings.name.trim() || null } : {}),
 		lastActivityAt: serverTimestamp()
 	});

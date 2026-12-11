@@ -65,10 +65,7 @@ export async function createCrew(name: string, invitees: string[]): Promise<stri
 		crewId,
 		participants: [uid],
 		invited: firstBatch
-	} satisfies Omit<
-		Room,
-		'createdAt' | 'lastActivityAt' | 'invited' | 'deckOrder' | 'includeWatched'
-	> & {
+	} satisfies Omit<Room, 'createdAt' | 'lastActivityAt' | 'invited' | 'deckOrder'> & {
 		createdAt: unknown;
 		lastActivityAt: unknown;
 		invited: string[];
@@ -141,10 +138,7 @@ export async function ensureCrewRoom(crewId: string, mediaType: MediaType): Prom
 		name: crew.name,
 		crewId,
 		participants: crew.participants
-	} satisfies Omit<
-		Room,
-		'createdAt' | 'lastActivityAt' | 'invited' | 'deckOrder' | 'includeWatched'
-	> & {
+	} satisfies Omit<Room, 'createdAt' | 'lastActivityAt' | 'invited' | 'deckOrder'> & {
 		createdAt: unknown;
 		lastActivityAt: unknown;
 	});

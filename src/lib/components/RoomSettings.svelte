@@ -25,7 +25,6 @@
 	let recycleDays = $state(30);
 	let roomName = $state('');
 	let deckOrder = $state<Room['deckOrder']>('personalized');
-	let includeWatched = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -38,7 +37,6 @@
 		recycleDays = room.recycleAfterDays ?? 30;
 		roomName = room.name ?? '';
 		deckOrder = room.deckOrder ?? 'personalized';
-		includeWatched = room.includeWatched ?? false;
 		void genres(room.mediaType).then((g) => (genreList = g.genres));
 		void streamingProviders(room.mediaType).then((p) => (providerList = p.results.slice(0, 24)));
 	});
@@ -58,7 +56,6 @@
 				filters,
 				recycleAfterDays: days,
 				deckOrder: deckOrder ?? 'personalized',
-				includeWatched,
 				name: roomName
 			});
 			onsaved(filters, days);
@@ -90,11 +87,6 @@
 			<input type="radio" bind:group={deckOrder} value="discovery" /> Modo descoberta (ordem do TMDB)
 		</label>
 	</fieldset>
-
-	<label class="field row">
-		<input type="checkbox" bind:checked={includeWatched} />
-		Incluir títulos que alguém já viu
-	</label>
 
 	<FilterPicker
 		{genreList}
@@ -176,7 +168,7 @@
 		color: #aaa;
 		margin-bottom: 0.9rem;
 	}
-	.field input:not([type='checkbox']) {
+	.field input {
 		display: block;
 		width: 100%;
 		margin-top: 0.3rem;
@@ -186,11 +178,6 @@
 		background: #2a2a2a;
 		color: #eee;
 		box-sizing: border-box;
-	}
-	.field.row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 	}
 	.deck-order {
 		border: 1px solid #333;
